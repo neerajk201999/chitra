@@ -159,7 +159,7 @@ export type DirectionT = z.infer<typeof Direction>;
 // ── Tier 1.5: Storyboard ──────────────────────────────────────────────────
 const storyboardElementType = z.enum([
   "text", "shape", "image", "video", "lottie", "figure", "cursor", "particles",
-  "scene3d", "stat", "chart-bar",
+  "scene3d", "shader", "canvas", "stat", "chart-bar",
 ]);
 
 export const StoryboardShot = z.object({
@@ -634,6 +634,37 @@ const GroupElement = z.object({
   });
 });
 
+const ShaderElement = z.object({
+  type: z.literal("shader"),
+  id,
+  role: z.enum(["hero", "support", "ambient"]).default("ambient"),
+  width: z.number().min(2).max(100).default(100),
+  height: z.number().min(2).max(100).default(100),
+  radius: z.number().min(0).max(50).default(0),
+  fragmentSrc: z.string().min(20).max(16000),
+  seed: z.number().int().min(0).default(1),
+  position: Position.default({ anchor: "center" }),
+  compositing,
+});
+
+const FORBIDDEN_CANVAS_PATTERN = /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB)\b|\bimport\s*\(|document\.cookie/i;
+
+const CanvasElement = z.object({
+  type: z.literal("canvas"),
+  id,
+  role: z.enum(["hero", "support", "ambient"]).default("hero"),
+  width: z.number().min(2).max(100).default(100),
+  height: z.number().min(2).max(100).default(100),
+  radius: z.number().min(0).max(50).default(0),
+  drawBody: z.string().min(10).max(16000).refine(
+    (code) => !FORBIDDEN_CANVAS_PATTERN.test(code),
+    "canvas drawBody must be deterministic and cannot access network, storage, cookies, or dynamic imports"
+  ),
+  seed: z.number().int().min(0).default(1),
+  position: Position.default({ anchor: "center" }),
+  compositing,
+});
+
 export const Element = z.discriminatedUnion("type", [
   TextElement,
   ShapeElement,
@@ -644,6 +675,8 @@ export const Element = z.discriminatedUnion("type", [
   CursorElement,
   ParticlesElement,
   Scene3dElement,
+  ShaderElement,
+  CanvasElement,
   StatElement,
   ChartBarElement,
   GroupElement,
@@ -924,9 +957,9 @@ export const Style = z.object({
     mono: FontFamily.default("JetBrains Mono"),
   }),
   fontAssets: z.array(StyleFontAsset).max(18).default([]),
-  displayWeight: z.number().int().min(300).max(700).default(500),
-  textWeight: z.number().int().min(300).max(600).default(400),
-  trackingDisplay: z.number().min(-0.05).max(0.02).default(-0.02), // em
+  displayWeight: z.number().int().min(100).max(900).default(500),
+  textWeight: z.number().int().min(100).max(900).default(400),
+  trackingDisplay: z.number().min(-0.08).max(0.40).default(-0.02), // em
   grain: z.number().min(0).max(0.12).default(0), // film-grain opacity
 }).superRefine((value, ctx) => {
   const faces = new Set<string>();

@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { Browser, Page } from "puppeteer-core";
 import type { ScoreT } from "../ir/schema.js";
@@ -19,6 +20,7 @@ import { compile, resolveSceneTimeline, type CompileResult } from "../compile/in
 import { resolveProjectAsset } from "../assets/local.js";
 import { audioInvariantIssues, measureAudio, type AudioMeasurement } from "../audio/measure.js";
 import { launchBrowser } from "../browser/index.js";
+import { resolveFfmpegBinary } from "../browser/ffmpeg.js";
 
 /**
  * Chrome flags mined from HyperFrames' engine (docs/research/stack-validation.md §2).
@@ -54,7 +56,7 @@ const ENCODE = {
  * markup changes, GSAP upgrades). Part of every scene hash — without it the
  * cache serves frames compiled by an older compiler.
  */
-export const COMPILER_CACHE_VERSION = "21";
+export const COMPILER_CACHE_VERSION = "22";
 
 /** Content digest of a file, memoized on (path, mtime, size) — video files are
  *  tens of MB and sceneHash runs per scene per render. */
@@ -202,7 +204,7 @@ export interface LayoutRegion {
 }
 
 function audioDurationMs(file: string): number {
-  const probe = spawnSync("ffprobe", [
+  const probe = spawnSync(resolveFfmpegBinary("ffprobe"), [
     "-v", "error", "-select_streams", "a:0",
     "-show_entries", "stream=duration:format=duration", "-of", "json", file,
   ], { encoding: "utf8" });
@@ -247,7 +249,7 @@ export function prepareMedia(
       if (!existsSync(marker)) {
         mkdirSync(dir, { recursive: true });
         const r = spawnSync(
-          "ffmpeg",
+          resolveFfmpegBinary("ffmpeg"),
           ["-y", "-v", "error", "-ss", (el.startMs / 1000).toFixed(3), "-i", file,
            "-vf", `fps=${fps},scale=${Math.min(boxW * 2, 3840)}:-2`, "-frames:v", String(maxCount),
            "-q:v", "3", path.join(dir, "f%05d.jpg")],
@@ -265,7 +267,12 @@ export function prepareMedia(
 }
 
 /** Compile the score, write the page next to the project assets, open a driven browser. */
-export async function openSession(score: ScoreT, projectDir: string, workDir: string): Promise<RenderSession> {
+export async function openSession(
+  score: ScoreT,
+  projectDir: string,
+  workDir: string,
+  opts: { alpha?: boolean } = {}
+): Promise<RenderSession> {
   for (let index = 0; index < score.scenes.length; index++) assetDigests(score, index, projectDir);
   if (score.audio?.music) resolveProjectAsset(projectDir, score.audio.music.src);
   if (score.audio?.narration) {
@@ -281,11 +288,10 @@ export async function openSession(score: ScoreT, projectDir: string, workDir: st
   const pageFile = path.resolve(projectDir, ".chitra-page.html");
   writeFileSync(pageFile, compiled.html);
 
-  // ADR-0010: SwiftShader WebGL flags ONLY when a 3D scene is present, so 2D
-  // renders stay byte-identical to pre-3D output. SwiftShader = software GL =
-  // deterministic (GPU output varies by hardware).
-  const has3d = score.scenes.some((s) => s.elements.some((e) => e.type === "scene3d"));
-  const flags = has3d
+  // ADR-0010: SwiftShader WebGL flags ONLY when a 3D or shader element is present,
+  // so 2D renders stay byte-identical. SwiftShader = software GL = deterministic.
+  const hasWebgl = score.scenes.some((s) => s.elements.some((e) => e.type === "scene3d" || e.type === "shader"));
+  const flags = hasWebgl
     ? [...DETERMINISTIC_FLAGS, "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"]
     : DETERMINISTIC_FLAGS;
   const browser = await launchBrowser({ headless: true, args: flags });
@@ -293,6 +299,14 @@ export async function openSession(score: ScoreT, projectDir: string, workDir: st
     const page = await browser.newPage();
     await page.setViewport({ width: compiled.width, height: compiled.height, deviceScaleFactor: 1 });
     await page.goto(`file://${pageFile}`, { waitUntil: "load" });
+    if (opts.alpha) {
+      await page.evaluate(() => {
+        document.documentElement.style.background = "transparent";
+        document.body.style.background = "transparent";
+        const st = document.getElementById("stage");
+        if (st) st.style.background = "transparent";
+      });
+    }
     const media = prepareMedia(score, projectDir, workDir);
     await page.evaluate((m) => (window as unknown as { __chitra: { setMedia(x: unknown): void } }).__chitra.setMedia(m), media.map);
     const readiness = (await page.evaluate("window.__chitra.ready()")) as {
@@ -301,8 +315,12 @@ export async function openSession(score: ScoreT, projectDir: string, workDir: st
       badImages?: string[];
       glError?: string | null;
       lottieError?: string | null;
+      shaderError?: string | null;
+      canvasError?: string | null;
     };
     if (readiness.glError) throw new Error(`3D scene failed to initialize (ADR-0010): ${readiness.glError}`);
+    if (readiness.shaderError) throw new Error(`Shader failed to initialize: ${readiness.shaderError}`);
+    if (readiness.canvasError) throw new Error(`Canvas failed to initialize: ${readiness.canvasError}`);
     if (readiness.lottieError) throw new Error(`Lottie failed to initialize (ADR-0043): ${readiness.lottieError}`);
     if (!readiness.fontsOk) throw new Error("Fonts failed to load — compiled page is not deterministic");
     if (readiness.missingTargets.length)
@@ -325,11 +343,12 @@ export async function openSession(score: ScoreT, projectDir: string, workDir: st
       },
       async seekAndCapture(ms: number, capture = { type: "png" }) {
         await page.evaluate(`window.__chitra.seek(${ms})`);
+        const extra = opts.alpha ? { omitBackground: true } : {};
         if ("scale" in capture && capture.scale && capture.scale !== 1) {
           const { scale, ...options } = capture;
-          return Buffer.from(await page.screenshot({ ...options, clip: { ...stageBox, scale } }));
+          return Buffer.from(await page.screenshot({ ...options, ...extra, clip: { ...stageBox, scale } }));
         }
-        return Buffer.from(await stage.screenshot(capture));
+        return Buffer.from(await stage.screenshot({ ...capture, ...extra }));
       },
       async contrastCapture(ms: number) {
         await page.evaluate(`window.__chitra.seek(${ms})`);
@@ -434,6 +453,8 @@ export interface RenderResult {
 export interface RenderOptions {
   quality?: Quality;
   cacheDir?: string;
+  concurrency?: number;
+  alpha?: boolean;
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -494,13 +515,16 @@ export async function renderScore(
   mkdirSync(cacheDir, { recursive: true });
   pruneLegacyFrameCaches(cacheDir);
   assertRenderStorage(score, cacheDir, quality);
-  const session = await openSession(score, projectDir, cacheDir);
+  const session = await openSession(score, projectDir, cacheDir, { alpha: opts.alpha });
   const setupMs = Date.now() - t0;
   const { compiled } = session;
   const profile = ENCODE[quality];
   const fps = Math.min(compiled.fps, profile.maxFps ?? compiled.fps);
   const frameMs = 1000 / fps;
-  const frameCacheDir = path.join(cacheDir, quality === "draft" ? "draft-jpeg-12fps-s50" : "full-png");
+  const frameCacheDir = path.join(
+    cacheDir,
+    opts.alpha ? "alpha-png" : quality === "draft" ? "draft-jpeg-12fps-s50" : "full-png"
+  );
 
   let result: RenderResult | undefined;
   let closeMs = 0;
@@ -513,6 +537,17 @@ export async function renderScore(
     const framePaths: string[] = [];
     const totalFrames = Math.round((compiled.durationMs / 1000) * fps);
 
+    interface ScenePlan {
+      s: number;
+      hash: string;
+      dir: string;
+      firstFrame: number;
+      count: number;
+      complete: boolean;
+      files: string[];
+    }
+
+    const plans: ScenePlan[] = [];
     for (let s = 0; s < score.scenes.length; s++) {
       const bounds = compiled.sceneBoundsMs[s];
       const hash = sceneHash(score, s, projectDir);
@@ -522,35 +557,70 @@ export async function renderScore(
       const count = endFrame - firstFrame;
       const complete = existsSync(path.join(dir, "done")) && readdirSync(dir).length >= count + 1;
       mkdirSync(dir, { recursive: true });
+      const files: string[] = [];
       for (let f = 0; f < count; f++) {
-        const file = path.join(dir, `f${String(f).padStart(6, "0")}.${profile.extension}`);
+        const ext = opts.alpha ? "png" : profile.extension;
+        const file = path.join(dir, `f${String(f).padStart(6, "0")}.${ext}`);
+        files.push(file);
         framePaths.push(file);
-        if (complete) {
-          cached++;
-          done++;
-          continue;
-        }
-        const ms = (firstFrame + f) * frameMs;
-        writeFileSync(file, await session.seekAndCapture(ms, profile.capture));
+      }
+      if (complete) {
+        cached += count;
+        done += count;
+      }
+      plans.push({ s, hash, dir, firstFrame, count, complete, files });
+    }
+
+    const uncached = plans.filter((p) => !p.complete);
+    const defaultConcurrency = Math.min(4, Math.max(1, Math.floor(os.cpus().length / 2)));
+    const concurrency = Math.max(1, Math.min(opts.concurrency ?? defaultConcurrency, uncached.length || 1));
+
+    const captureSpec = opts.alpha ? ({ type: "png" } as const) : profile.capture;
+
+    const renderScenePlan = async (activeSession: RenderSession, plan: ScenePlan) => {
+      for (let f = 0; f < plan.count; f++) {
+        const ms = (plan.firstFrame + f) * frameMs;
+        writeFileSync(plan.files[f], await activeSession.seekAndCapture(ms, captureSpec));
         rendered++;
         done++;
         opts.onProgress?.(done, totalFrames);
       }
-      if (!complete) writeFileSync(path.join(dir, "done"), hash);
+      writeFileSync(path.join(plan.dir, "done"), plan.hash);
+    };
+
+    if (concurrency <= 1 || uncached.length <= 1) {
+      for (const plan of uncached) await renderScenePlan(session, plan);
+    } else {
+      let cursor = 0;
+      const runWorker = async (workerIdx: number) => {
+        const active = workerIdx === 0 ? session : await openSession(score, projectDir, cacheDir, { alpha: opts.alpha });
+        try {
+          while (true) {
+            const idx = cursor++;
+            if (idx >= uncached.length) break;
+            await renderScenePlan(active, uncached[idx]);
+          }
+        } finally {
+          if (workerIdx !== 0) await active.close();
+        }
+      };
+      await Promise.all(Array.from({ length: concurrency }, (_, i) => runWorker(i)));
     }
     const captureMs = Date.now() - captureStarted;
 
-    // Encode: pipe PNGs in order (stack-validation §4)
+    // Encode: pipe PNGs/JPEGs in order (stack-validation §4)
     const encodeStarted = Date.now();
     const enc = profile;
     mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
+    const ext = path.extname(outFile).toLowerCase();
+    const isSilentFormat = ext === ".webp" || ext === ".gif";
     const music = score.audio?.music;
     const narration = score.audio?.narration;
     const sfx = collectSfx(score, projectDir, compiled);
     let audio: AudioMeasurement = { status: "missing" };
-    if (music || narration || sfx.length) {
+    if (!isSilentFormat && !opts.alpha && (music || narration || sfx.length)) {
       const silent = outFile.replace(/(\.[a-z0-9]+)?$/i, ".video-only.mp4");
-      await pipeEncode(framePaths, fps, silent, enc.preset, enc.crf);
+      await pipeEncode(framePaths, fps, silent, enc.preset, enc.crf, { alpha: opts.alpha });
       await muxAudio(silent, outFile, {
         durationS: compiled.durationMs / 1000,
         music: music ? { file: resolveProjectAsset(projectDir, music.src), gainDb: music.gainDb, fadeOutMs: music.fadeOutMs } : null,
@@ -567,7 +637,7 @@ export async function renderScore(
       const audioIssues = audioInvariantIssues(audio, !!music, sfx.length > 0, !!narration);
       if (audioIssues.length) throw new Error(`final mux violates MO-AUD-1: ${audioIssues.join("; ")}`);
     } else {
-      await pipeEncode(framePaths, fps, outFile, enc.preset, enc.crf);
+      await pipeEncode(framePaths, fps, outFile, enc.preset, enc.crf, { alpha: opts.alpha });
     }
     const encodeMs = Date.now() - encodeStarted;
 
@@ -740,7 +810,7 @@ async function muxAudio(
 
 function runFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const ff = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+    const ff = spawn(resolveFfmpegBinary("ffmpeg"), args, { stdio: ["ignore", "ignore", "pipe"] });
     let err = "";
     ff.stderr.on("data", (d) => (err += d));
     ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}:\n${err.slice(-2000)}`))));
@@ -749,7 +819,7 @@ function runFfmpeg(args: string[]): Promise<void> {
 }
 
 function probeEncodedDimensions(file: string): { width: number; height: number } {
-  const probe = spawnSync("ffprobe", [
+  const probe = spawnSync(resolveFfmpegBinary("ffprobe"), [
     "-v", "error",
     "-select_streams", "v:0",
     "-show_entries", "stream=width,height",
@@ -764,28 +834,65 @@ function probeEncodedDimensions(file: string): { width: number; height: number }
   return { width: width as number, height: height as number };
 }
 
-function pipeEncode(frames: string[], fps: number, outFile: string, preset: string, crf: number): Promise<void> {
+function pipeEncode(
+  frames: string[],
+  fps: number,
+  outFile: string,
+  preset: string,
+  crf: number,
+  opts: { alpha?: boolean } = {}
+): Promise<void> {
   return new Promise((resolve, reject) => {
-    const args = [
+    const ext = path.extname(outFile).toLowerCase();
+    const inputArgs = [
       "-y",
       "-f", "image2pipe",
-      // FFmpeg 8 no longer reliably probes concatenated JPEG image2pipe
-      // streams. Chitra owns the capture profile, so declare the codec instead
-      // of depending on version-specific probing.
       "-vcodec", frames[0]?.toLowerCase().endsWith(".jpg") ? "mjpeg" : "png",
       "-framerate", String(fps),
       "-i", "-",
-      "-c:v", "libx264",
-      "-preset", preset,
-      "-crf", String(crf),
-      "-pix_fmt", "yuv420p",
-      // BT.709 tagging; Chrome screenshots are sRGB (stack-validation §4)
-      "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=in_range=full:out_range=limited,format=yuv420p",
-      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-      "-movflags", "+faststart",
-      outFile,
     ];
-    const ff = spawn("ffmpeg", args, { stdio: ["pipe", "ignore", "pipe"] });
+    let codecArgs: string[];
+    if (ext === ".webm") {
+      codecArgs = [
+        "-c:v", "libvpx-vp9",
+        "-b:v", "0",
+        "-crf", String(crf),
+        "-pix_fmt", opts.alpha ? "yuva420p" : "yuv420p",
+        "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+      ];
+    } else if (ext === ".mov" && opts.alpha) {
+      codecArgs = [
+        "-c:v", "prores_ks",
+        "-profile:v", "4444",
+        "-pix_fmt", "yuva444p10le",
+      ];
+    } else if (ext === ".webp") {
+      codecArgs = [
+        "-c:v", "libwebp",
+        "-loop", "0",
+        "-lossless", "0",
+        "-q:v", "85",
+        "-an",
+      ];
+    } else if (ext === ".gif") {
+      codecArgs = [
+        "-vf", "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+        "-loop", "0",
+        "-an",
+      ];
+    } else {
+      codecArgs = [
+        "-c:v", "libx264",
+        "-preset", preset,
+        "-crf", String(crf),
+        "-pix_fmt", "yuv420p",
+        "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=in_range=full:out_range=limited,format=yuv420p",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-movflags", "+faststart",
+      ];
+    }
+    const args = [...inputArgs, ...codecArgs, outFile];
+    const ff = spawn(resolveFfmpegBinary("ffmpeg"), args, { stdio: ["pipe", "ignore", "pipe"] });
     let err = "";
     ff.stderr.on("data", (d) => (err += d));
     ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}:\n${err.slice(-2000)}`))));

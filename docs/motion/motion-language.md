@@ -59,6 +59,8 @@ Tokens, not milliseconds: `instant` 100ms · `quick` 200ms · `standard` 300ms �
 - MO-EDIT-3: adjacent scenes must differ on ≥ 2 of {composition, scale, palette emphasis, motion direction} (anti-slideshow).
 - MO-EDIT-4 (draft): tension curve — density/scale/tempo should rise toward the `hero_moment` and release after; critics score the measured curve against Tier-1 intent.
 - MO-EDIT-5 (enforced): no dead air — the first non-ambient entrance in a scene begins within max(600ms, 20% of scene duration) of scene start. A scene that opens on an empty or static frame wastes its cut. *Origin: critic-calibration run-001 (empty `in` samples on the monotony case).*
+- QE-JANK-1 (advisory style flag): sudden mid-scene intra-frame luminance/pixel jump (>45% mean pixel delta away from a scene cut).
+- QE-STALL-1 (advisory style flag): unintended frozen scene where 3+ consecutive intra-scene samples spanning ≥2400ms show zero pixel change despite active choreography.
 
 ## Typography in motion (MO-TYPE)
 

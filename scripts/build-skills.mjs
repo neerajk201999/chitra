@@ -70,7 +70,7 @@ This repository creates cinematic videos through a directed, gated, critiqued pi
 
 ${skillDirs.map((n) => `- **${n}** — ${frontmatterOf(n)}\n  → Follow \`skills/${n}/SKILL.md\` exactly.`).join("\n")}
 
-Toolchain: \`chitra <doctor|inspire|intake|decompose|compare|snap|fetch|conform|creative-check|validate|check|frame|render|evidence|release|verify-release|clean|probe>\` (requires ffmpeg and an installed Chromium-family browser). Follow progressive references from the active skill; do not load the whole schema or repository. Never present a render whose \`chitra check\` is not green.
+Toolchain: \`chitra <doctor|inspire|font|schema|patch|media-info|reflow|preview|mcp|intake|decompose|compare|snap|fetch|conform|creative-check|validate|check|frame|render|evidence|release|verify-release|clean|probe>\` (requires ffmpeg and an installed Chromium-family browser). Use \`chitra schema --compact\` instead of reading raw schema.ts, and \`chitra patch\` for surgical edits. Never present a render whose \`chitra check\` is not green.
 `;
 
 const outputs = [

@@ -77,3 +77,12 @@ export {
   type DoctorCheck,
   type DoctorReport,
 } from "./doctor/index.js";
+export { resolveFfmpegBinary, ffmpegCandidates } from "./browser/ffmpeg.js";
+export { fetchFontFamily, fontSlug, fontsourceUrls, type FetchedFontAsset, type FontFetchResult } from "./assets/fonts.js";
+export { inspectMediaFile, type MediaInfoReport } from "./assets/media-info.js";
+export { renderCompactSchema } from "./ir/compact-schema.js";
+export { applyScorePatches, parsePatchPath, parseSetAssign, type PatchOp } from "./ir/patch.js";
+export { reflowScore, type ReflowAspect } from "./ir/reflow.js";
+export { computeFrameMeanDelta } from "./gates/index.js";
+export { startPreviewServer } from "./preview/server.js";
+export { MCP_TOOLS, handleMcpRequest, startMcpStdioServer, type JsonRpcRequest } from "./mcp/server.js";

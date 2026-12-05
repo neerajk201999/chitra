@@ -33,6 +33,16 @@ import { IR_VERSION } from "../motion/tokens.js";
 import { checkStageTransition, scoreStageDigest, type StageTransition } from "../production/stages.js";
 import { inspectInspiration } from "../research/inspire.js";
 import { runDoctor } from "../doctor/index.js";
+import { resolveFfmpegBinary } from "../browser/ffmpeg.js";
+import { fetchFontFamily } from "../assets/fonts.js";
+import { inspectMediaFile } from "../assets/media-info.js";
+import { renderCompactSchema } from "../ir/compact-schema.js";
+import { applyScorePatches, parseSetAssign, type PatchOp } from "../ir/patch.js";
+import { reflowScore, type ReflowAspect } from "../ir/reflow.js";
+import { startPreviewServer } from "../preview/server.js";
+import { startMcpStdioServer } from "../mcp/server.js";
+import os from "node:os";
+import { cpSync } from "node:fs";
 
 const program = new Command();
 const packageVersion = (createRequire(import.meta.url)("../../package.json") as { version: string }).version;
@@ -62,7 +72,7 @@ function fail(msg: string): never {
 }
 
 async function runProbe(): Promise<boolean> {
-  const ff = spawnSync("ffmpeg", ["-version"], { encoding: "utf8" });
+  const ff = spawnSync(resolveFfmpegBinary("ffmpeg"), ["-version"], { encoding: "utf8" });
   console.log(ff.status === 0 ? `✔ ffmpeg: ${ff.stdout.split("\n")[0]}` : "✖ ffmpeg not found on PATH — install ffmpeg");
   try {
     const executable = resolveBrowserExecutable();
@@ -698,12 +708,14 @@ program
 program
   .command("render")
   .argument("<score>", "score JSON file")
-  .option("-o, --out <file>", "output mp4", "out.mp4")
+  .option("-o, --out <file>", "output video (.mp4, .webm, .mov, .webp, .gif)", "out.mp4")
   .option("-q, --quality <q>", "draft | standard | high", "standard")
+  .option("--concurrency <n>", "parallel browser worker count for multi-scene renders")
+  .option("--alpha", "transparent background export (.webm VP9 alpha or .mov ProRes 4444)")
   .option("--json", "machine-readable output")
   .option("--force", "diagnostic render even with hard static defects; never permits release")
-  .description("Deterministic render to H.264 (per-scene cache; only dirty scenes re-render). Refuses hard defects unless diagnostic --force is explicit.")
-  .action(async (file: string, opts: { out: string; quality: string; json?: boolean; force?: boolean }) => {
+  .description("Deterministic parallel render to MP4/WebM/MOV/WebP/GIF (per-scene cache; only dirty scenes re-render). Refuses hard defects unless diagnostic --force is explicit.")
+  .action(async (file: string, opts: { out: string; quality: string; concurrency?: string; alpha?: boolean; json?: boolean; force?: boolean }) => {
     const { score, projectDir } = loadScore(file);
     if (!["draft", "standard", "high"].includes(opts.quality)) fail(`quality must be draft|standard|high`);
     const staticFindings = applyGatePolicies(runStaticGates(score)).filter((x) => x.policy === "hard-defect");
@@ -711,8 +723,11 @@ program
       printFindings(staticFindings, !!opts.json);
       fail("hard defects block render — fix them or pass --force");
     }
+    const concurrency = opts.concurrency ? Math.max(1, parseInt(opts.concurrency, 10) || 1) : undefined;
     const r = await renderScore(score, projectDir, opts.out, {
       quality: opts.quality as Quality,
+      concurrency,
+      alpha: opts.alpha,
       onProgress: opts.json ? undefined : (d, t) => process.stdout.write(`\r  frame ${d}/${t}`),
     });
     if (!opts.json) process.stdout.write("\n");
@@ -1218,7 +1233,7 @@ program
 
 program
   .command("setup")
-  .option("--agent <agent>", "agent target: cursor, claude-code, codex, gemini-cli, or *", "*")
+  .option("--agent <agent>", "agent target: cursor, claude-code, codex, gemini-cli, antigravity, or *", "*")
   .option("--no-global", "do not install this exact CLI version globally")
   .option("--skip-probe", "skip FFmpeg and browser verification")
   .description("One-command install: persist the CLI, install matching Chitra skills, then verify the render host")
@@ -1233,11 +1248,142 @@ program
         fail(`could not install the CLI globally: ${(install.stderr || install.stdout).trim().slice(-500)}`);
       console.log(`✔ CLI installed globally: chitra-video@${packageVersion}`);
     }
-    const skills = spawnSync("npx", ["--yes", "skills", "add", agentKit, "--agent", opts.agent, "--skill", "*", "--copy", "--global", "--yes"], { encoding: "utf8" });
-    if (skills.status !== 0)
-      fail(`could not install Chitra skills: ${(skills.stderr || skills.stdout).trim().slice(-500)}`);
-    console.log(`✔ matching Chitra skills installed for ${opts.agent}`);
+    if (opts.agent === "antigravity" || opts.agent === "*") {
+      const geminiSkillsDir = path.join(os.homedir(), ".gemini", "skills");
+      mkdirSync(geminiSkillsDir, { recursive: true });
+      for (const skillName of ["create-video", "critique-video", "video-workflows"]) {
+        const src = path.join(agentKit, "skills", skillName);
+        if (existsSync(src)) cpSync(src, path.join(geminiSkillsDir, skillName), { recursive: true });
+      }
+      console.log(`✔ Chitra skills installed for Antigravity / Gemini (${geminiSkillsDir})`);
+    }
+    if (opts.agent !== "antigravity") {
+      const skills = spawnSync("npx", ["--yes", "skills", "add", agentKit, "--agent", opts.agent, "--skill", "*", "--copy", "--global", "--yes"], { encoding: "utf8" });
+      if (skills.status !== 0 && opts.agent !== "*")
+        fail(`could not install Chitra skills: ${(skills.stderr || skills.stdout).trim().slice(-500)}`);
+      console.log(`✔ matching Chitra skills installed for ${opts.agent}`);
+    }
     if (!opts.skipProbe && !(await runProbe())) process.exitCode = 1;
+  });
+
+program
+  .command("font <family>")
+  .option("--weights <weights>", "comma-separated 100-step weights (e.g. 400,700,900)", "400,500,700")
+  .option("--project <dir>", "project root where assets/fonts/ lives", ".")
+  .option("--json", "print machine-readable fontAssets JSON")
+  .description("Download open-source WOFF2 font weights locally with SHA-256 provenance for offline deterministic rendering")
+  .action(async (family: string, opts: { weights: string; project: string; json?: boolean }) => {
+    try {
+      const weights = opts.weights.split(",").map((w) => parseInt(w.trim(), 10));
+      const res = await fetchFontFamily(family, { projectDir: opts.project, weights });
+      if (opts.json) console.log(JSON.stringify(res, null, 2));
+      else {
+        console.log(`✔ Installed ${res.fontAssets.length} local WOFF2 weight(s) for "${res.family}"`);
+        for (const a of res.fontAssets) console.log(`  · ${a.weight}: ${a.src} (${a.bytes} bytes)`);
+      }
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  });
+
+program
+  .command("schema")
+  .option("--compact", "emit ultra-dense Motion IR cheat sheet (~750 tokens)")
+  .option("--element <type>", "show schema details for one element type (e.g. shader, canvas, figure, text)")
+  .description("Print token-efficient Motion IR schema reference so agents never read raw schema.ts")
+  .action((opts: { compact?: boolean; element?: string }) => {
+    try {
+      console.log(renderCompactSchema(opts.element));
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  });
+
+program
+  .command("patch <score>")
+  .option("--set <assign...>", "set path=jsonValue (e.g. scenes[0].durationMs=3200)")
+  .option("--ops <file>", "JSON file containing array of { op, path, value } RFC-6902 operations")
+  .option("-o, --out <file>", "optional output file (defaults to overwriting input score atomically)")
+  .option("--json", "machine-readable result")
+  .description("Apply surgical JSON patches to a score, validate immediately against IR schema, and write atomically")
+  .action((file: string, opts: { set?: string[]; ops?: string; out?: string; json?: boolean }) => {
+    try {
+      const abs = path.resolve(file);
+      if (!existsSync(abs)) fail(`No such file: ${abs}`);
+      const raw = JSON.parse(readFileSync(abs, "utf8"));
+      const ops: PatchOp[] = [];
+      for (const expr of opts.set ?? []) ops.push(parseSetAssign(expr));
+      if (opts.ops) {
+        const loaded = JSON.parse(readFileSync(path.resolve(opts.ops), "utf8"));
+        if (!Array.isArray(loaded)) fail("--ops file must contain a JSON array");
+        ops.push(...(loaded as PatchOp[]));
+      }
+      const { patched, summary } = applyScorePatches(raw, ops);
+      const target = path.resolve(opts.out ?? abs);
+      writeFileSync(target, JSON.stringify(patched, null, 2) + "\n");
+      if (opts.json) console.log(JSON.stringify({ ok: true, out: target, applied: summary }, null, 2));
+      else console.log(`✔ Patched ${target} (${summary.join(", ")})`);
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  });
+
+program
+  .command("media-info <file>")
+  .option("--json", "machine-readable MediaInfoReport JSON")
+  .description("Inspect dimensions, duration, fps, codec, audio presence, and SHA-256 of any local image/video/audio file")
+  .action(async (file: string, opts: { json?: boolean }) => {
+    try {
+      const info = await inspectMediaFile(file);
+      if (opts.json) console.log(JSON.stringify(info, null, 2));
+      else {
+        console.log(`${info.kind.toUpperCase()}: ${info.path} (${info.bytes} bytes, sha256=${info.sha256.slice(0, 12)}…)`);
+        if (info.width && info.height) console.log(`  resolution: ${info.width}×${info.height}`);
+        if (info.durationMs != null) console.log(`  duration:   ${info.durationMs}ms${info.fps ? ` @ ${info.fps}fps` : ""}`);
+        if (info.codec) console.log(`  codec:      ${info.codec}${info.hasAudio != null ? ` · audio=${info.hasAudio}` : ""}`);
+      }
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  });
+
+program
+  .command("reflow <score>")
+  .requiredOption("--aspect <ratio>", "target aspect ratio: 9:16 | 1:1 | 16:9")
+  .option("-o, --out <file>", "output score JSON path", "reflowed.score.json")
+  .description("Adapt a score's dimensions, safe zone, and wide element bounds to 9:16, 1:1, or 16:9")
+  .action((file: string, opts: { aspect: string; out: string }) => {
+    try {
+      if (!["9:16", "1:1", "16:9"].includes(opts.aspect)) fail("aspect must be 9:16, 1:1, or 16:9");
+      const { score } = loadScore(file);
+      const adapted = reflowScore(score, opts.aspect as ReflowAspect);
+      const out = path.resolve(opts.out);
+      writeFileSync(out, JSON.stringify(adapted, null, 2) + "\n");
+      console.log(`✔ Reflowed to ${opts.aspect} (${adapted.meta.width}×${adapted.meta.height}, ${adapted.meta.safeZone}): ${out}`);
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  });
+
+program
+  .command("preview <score>")
+  .option("-p, --port <port>", "local server port", "4321")
+  .description("Launch an instant 60fps scrubbable local browser player with safe-zone guides and live reload")
+  .action(async (file: string, opts: { port: string }) => {
+    try {
+      const srv = await startPreviewServer(file, { port: parseInt(opts.port, 10) || 4321 });
+      console.log(`✔ Chitra live preview running at ${srv.url} (Ctrl+C to stop)`);
+      process.on("SIGINT", () => { srv.close(); process.exit(0); });
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  });
+
+program
+  .command("mcp")
+  .description("Start Chitra stdio MCP server for Claude Code, Codex, Antigravity, Cursor, and Gemini CLI")
+  .action(() => {
+    startMcpStdioServer();
   });
 
 program

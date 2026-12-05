@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { resolveBrowserExecutable } from "../browser/index.js";
+import { resolveFfmpegBinary } from "../browser/ffmpeg.js";
 
 export interface DoctorCheck {
   id: string;
@@ -71,10 +72,11 @@ export function runDoctor(opts: { platform?: NodeJS.Platform; homeDir?: string; 
   });
 
   // 2. Core: FFmpeg + libx264 + ebur128
-  const ff = cmdOutput("ffmpeg", ["-version"]);
+  const ffmpegBin = resolveFfmpegBinary("ffmpeg");
+  const ff = cmdOutput(ffmpegBin, ["-version"]);
   const ffFirstLine = ff.output.split(/\r?\n/)[0] ?? "not found";
-  const ffEncoders = ff.ok ? cmdOutput("ffmpeg", ["-hide_banner", "-encoders"]).output : "";
-  const ffFilters = ff.ok ? cmdOutput("ffmpeg", ["-hide_banner", "-filters"]).output : "";
+  const ffEncoders = ff.ok ? cmdOutput(ffmpegBin, ["-hide_banner", "-encoders"]).output : "";
+  const ffFilters = ff.ok ? cmdOutput(ffmpegBin, ["-hide_banner", "-filters"]).output : "";
   const hasH264 = ffEncoders.includes("libx264");
   const hasLoudness = ffFilters.includes("ebur128");
   checks.push({
@@ -84,8 +86,8 @@ export function runDoctor(opts: { platform?: NodeJS.Platform; homeDir?: string; 
     required: true,
     ok: ff.ok && hasH264 && hasLoudness,
     detail: ff.ok
-      ? `${ffFirstLine}${!hasH264 ? " [missing libx264]" : ""}${!hasLoudness ? " [missing ebur128]" : ""}`
-      : "ffmpeg not found on PATH",
+      ? `${ffFirstLine} (${ffmpegBin})${!hasH264 ? " [missing libx264]" : ""}${!hasLoudness ? " [missing ebur128]" : ""}`
+      : "ffmpeg not found on PATH or standard install locations",
     installHint: isMac ? "brew install ffmpeg" : "sudo apt-get install -y ffmpeg",
   });
 

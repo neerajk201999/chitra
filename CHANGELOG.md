@@ -4,6 +4,18 @@ All notable user-visible changes are recorded here. The format follows Keep a
 Changelog; versions follow Semantic Versioning. Motion IR compatibility is
 versioned separately.
 
+## [1.1.0] — 2026-12-05
+
+### Added
+
+- **Liberated Motion IR mediums**: deterministic WebGL GLSL fragment shaders (`shader`), seek-driven 2D procedural canvas (`canvas`), SVG stroke drawing (`draw-stroke`), and live `--chitra-progress` / `--chitra-scene-ms` CSS variables inside `figure` fragments.
+- **Open typography (`chitra font`)**: fetch any open-source Fontsource WOFF2 family locally with SHA-256 provenance, plus widened weights (`100..900`) and display tracking (`-0.08..0.40em`).
+- **Token-saving Swiss-knife CLI**: `chitra schema --compact` (~750-token IR reference replacing full schema reads), `chitra patch` (validated RFC-6902 / dot-path surgical updates), `chitra media-info` (universal image/video/audio probe), and `chitra reflow` (`9:16`, `1:1`, `16:9`).
+- **Instant 60fps local player (`chitra preview`)**: scrubbable local server with safe-zone guide toggle and SSE hot-reload on `score.json` edits.
+- **Built-in stdio MCP server (`chitra mcp`)**: native JSON-RPC tool integration alongside Skills and CLI across Claude Code, Codex, Antigravity, Cursor, and Gemini CLI.
+- **Parallel turbo rendering & multi-format export**: bounded multi-Chrome scene worker pool (`--concurrency`), transparent `--alpha` export (`.webm` VP9 alpha / `.mov` ProRes 4444), looping `.webp`/`.gif`, and cross-platform FFmpeg discovery (`resolveFfmpegBinary`).
+- **Temporal motion-physics gates**: `QE-JANK-1` and `QE-STALL-1` intra-scene frame-delta checks.
+
 ## [1.0.0] — 2026-12-05
 
 ### Added

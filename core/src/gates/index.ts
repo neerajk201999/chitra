@@ -71,7 +71,7 @@ export const RULE_POLICIES = {
   "MO-KEY-1": "hard-defect", "MO-MED-1": "style-flag", "MO-PART-1": "hard-defect", "MO-PART-2": "style-flag", "MO-REG-1": "style-flag",
   "MO-SLOP-1": "style-flag", "MO-SLOP-2": "style-flag",
   "MO-TYPE-1": "required-meaning", "MO-TYPE-2": "required-meaning", "MO-TYPE-4": "style-flag",
-  "QE-BLANK-1": "style-flag", "QE-OVERLAP-1": "required-meaning",
+  "QE-BLANK-1": "style-flag", "QE-JANK-1": "style-flag", "QE-OVERLAP-1": "required-meaning", "QE-STALL-1": "style-flag",
 } as const satisfies Record<string, RulePolicy>;
 
 export interface GatePolicyContext {
@@ -669,6 +669,19 @@ export function frameGateSampleTimes(score: ScoreT): number[] {
   return [...frames].sort((a, b) => a - b).map((frame) => frame * frameMs);
 }
 
+/** Downsample two PNG/JPEG frame buffers to 64x36 grayscale and compute normalized mean absolute pixel delta (0..1). */
+export async function computeFrameMeanDelta(bufA: Buffer, bufB: Buffer): Promise<number> {
+  const [rawA, rawB] = await Promise.all([
+    sharp(bufA).resize(64, 36, { fit: "fill" }).grayscale().raw().toBuffer(),
+    sharp(bufB).resize(64, 36, { fit: "fill" }).grayscale().raw().toBuffer(),
+  ]);
+  const n = Math.min(rawA.length, rawB.length);
+  if (n === 0) return 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += Math.abs(rawA[i] - rawB[i]);
+  return sum / (n * 255);
+}
+
 export async function runFrameGates(score: ScoreT, session: RenderSession): Promise<Finding[]> {
   const f: Finding[] = [];
   const narrationWordStarts = narrationWordStartMap(score);
@@ -841,6 +854,39 @@ export async function runFrameGates(score: ScoreT, session: RenderSession): Prom
     const sd = stats.channels.reduce((s, c) => s + c.stdev, 0) / stats.channels.length;
     if (sd < 1.0)
       addFinding({ ruleId: "QE-BLANK-1", severity: "P1", path: `scenes[${si}]`, timecodeMs: Math.round(midpoint), message: `Scene midpoint is a near-uniform frame (stdev ${sd.toFixed(2)}) — likely blank render or dead scene` });
+
+    // Temporal motion-physics checks (AniMINT / LICA-Bench): detect intra-scene jumps or frozen scenes
+    const sc = score.scenes[si];
+    if (sc.durationMs >= 1600) {
+      const tA = b.startMs + sc.durationMs * 0.25;
+      const tB = b.startMs + sc.durationMs * 0.5;
+      const tC = b.startMs + sc.durationMs * 0.75;
+      const bufA = await session.seekAndCapture(tA);
+      const bufC = await session.seekAndCapture(tC);
+      const dAB = await computeFrameMeanDelta(bufA, mid);
+      const dBC = await computeFrameMeanDelta(mid, bufC);
+      if (dAB > 0.45 || dBC > 0.45) {
+        addFinding({
+          ruleId: "QE-JANK-1",
+          severity: "P2",
+          path: `scenes[${si}]`,
+          sceneId: sc.id,
+          timecodeMs: Math.round(dAB > 0.45 ? tB : tC),
+          message: `Sharp mid-scene visual jump (${(Math.max(dAB, dBC) * 100).toFixed(1)}% pixel delta) away from a cut`,
+        });
+      }
+      const hasActiveMotion = sc.choreography.length > 0 || sc.elements.some((e) => e.type === "shader" || e.type === "canvas" || e.type === "video" || e.type === "lottie");
+      if (sc.durationMs >= 2400 && hasActiveMotion && dAB < 0.0005 && dBC < 0.0005) {
+        addFinding({
+          ruleId: "QE-STALL-1",
+          severity: "P3",
+          path: `scenes[${si}]`,
+          sceneId: sc.id,
+          timecodeMs: Math.round(midpoint),
+          message: `Scene appears visually static across ${(sc.durationMs * 0.5 / 1000).toFixed(1)}s despite declared motion/media`,
+        });
+      }
+    }
   }
 
   // Static contrast for non-media text (cheap, exact, whole score)
@@ -850,7 +896,7 @@ export async function runFrameGates(score: ScoreT, session: RenderSession): Prom
     if (scene.background === "image") return;
     // Text sitting ON media (image/video/figure) is lit by the media, not the
     // scene background — its legibility belongs to MO-MED-1 + frame gates.
-    const media = scene.elements.filter((e) => e.type === "image" || e.type === "video" || e.type === "lottie" || e.type === "figure");
+    const media = scene.elements.filter((e) => e.type === "image" || e.type === "video" || e.type === "lottie" || e.type === "figure" || e.type === "shader" || e.type === "canvas");
     const onMedia = (tx: number, ty: number) =>
       media.some((m) => {
         const cx = m.position.x ?? 50, cy = m.position.y ?? 50, a = m.position.anchor;

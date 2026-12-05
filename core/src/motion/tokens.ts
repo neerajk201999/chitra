@@ -90,6 +90,7 @@ export const PRESETS = {
   "blur-focus": { defaultEasing: "enter-settle", defaultDuration: "dramatic", kind: "enter" },
   "count-up": { defaultEasing: "move-through", defaultDuration: "cinematic", kind: "feature" },
   "draw-line": { defaultEasing: "move-through", defaultDuration: "dramatic", kind: "feature" },
+  "draw-stroke": { defaultEasing: "move-through", defaultDuration: "dramatic", kind: "feature" },
   "drift": { defaultEasing: "linear", defaultDuration: "cinematic", kind: "ambient" }, // slow ambient travel
   "scale-drift": { defaultEasing: "linear", defaultDuration: "cinematic", kind: "ambient" }, // ken-burns style
   // Interaction choreography (ADR-0008): staged product moments

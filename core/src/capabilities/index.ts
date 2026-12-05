@@ -1,8 +1,8 @@
-export const CAPABILITY_MATRIX_VERSION = "0.6.0";
+export const CAPABILITY_MATRIX_VERSION = "1.1.0";
 export type CapabilitySupport = "native" | "asset-assisted" | "unsupported";
 export const CAPABILITY_IDS = [
   "typography-layout", "frame-design-system", "image-ui", "video-plates", "transform-motion", "particles",
-  "curated-3d", "arbitrary-3d", "environment-reflections-shadows",
+  "curated-3d", "procedural-shader-canvas", "arbitrary-3d", "environment-reflections-shadows",
   "masks-blends-deep-comps", "motion-blur-dof", "music-sfx",
   "voiceover-word-sync", "narration-generation", "reference-analysis", "generated-media", "professional-taste",
   "clip-audio", "transcript-edl", "footage-evidence", "lottie-animation",
@@ -27,6 +27,7 @@ export const CAPABILITIES: Capability[] = [
   { id: "transform-motion", support: "native", mechanism: "presets, typed tracks, and bounded local-coordinate compositions", boundary: "composition depth is 8; no nested time remapping or independent timelines" },
   { id: "particles", support: "native", mechanism: "typed formations, custom points, morphs", boundary: "no general physics simulation" },
   { id: "curated-3d", support: "native", mechanism: "card, coin, slab with typed camera/light tracks", boundary: "curated geometry and synthetic lights only" },
+  { id: "procedural-shader-canvas", support: "native", mechanism: "deterministic seek-driven WebGL GLSL fragment shaders, 2D procedural canvas, and SVG draw-stroke", boundary: "fragment shaders + 2D canvas only; no external network calls" },
   { id: "arbitrary-3d", support: "asset-assisted", mechanism: "owned/licensed pre-rendered still or video", boundary: "no glTF or custom mesh import" },
   { id: "environment-reflections-shadows", support: "asset-assisted", mechanism: "owned/licensed pre-rendered still or video", boundary: "no environment map or cast-shadow pipeline" },
   { id: "masks-blends-deep-comps", support: "native", mechanism: "typed clips, alpha/luminance and gradient mattes, blend/filter/isolation controls, nested local groups", boundary: "static compositing parameters; no animated mask paths, shaders, or arbitrary CSS/runtime" },
@@ -43,7 +44,7 @@ export const CAPABILITIES: Capability[] = [
   { id: "lottie-animation", support: "native", mechanism: "typed project-local vector JSON, pinned SVG runtime, scene-time frame mapping, normal/reverse/alternate playback", boundary: "vector-only JSON; no expressions, external images/fonts, dotLottie, Canvas renderer, or arbitrary runtime" },
   { id: "rive-animation", support: "asset-assisted", mechanism: "owned/licensed pre-rendered still or video", boundary: "no .riv runtime or state-machine/data-binding adapter" },
   { id: "imported-animation", support: "asset-assisted", mechanism: "typed Lottie is native; other owned/licensed animations enter as pre-rendered still or video", boundary: "generic import does not imply Rive, dotLottie, glTF, arbitrary scripts, or every After Effects feature" },
-  { id: "player-studio", support: "unsupported", mechanism: "evidence and rendered files only", boundary: "no embeddable player or timeline editor" },
+  { id: "player-studio", support: "native", mechanism: "chitra preview local 60fps scrubbable hot-reload player", boundary: "read-only scrubber + safe-zone HUD; authoring stays in IR/patch" },
   { id: "distributed-render", support: "unsupported", mechanism: "single local render worker", boundary: "no chunk plan, remote workers, or deterministic assembly" },
   { id: "brand-system", support: "native", mechanism: "locked Brand System IR, exact rule/palette/type conformance, local WOFF2 rendering, and cache/provenance binding", boundary: "host agent still interprets evidence; no automatic semantic brand extraction or professional-expression guarantee" },
   { id: "accepted-revision-memory", support: "native", mechanism: "typed scoped ledger and deterministic bounded context compiler", boundary: "no real outside-user taste-lift evidence yet" },

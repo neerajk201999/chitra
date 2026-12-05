@@ -1,62 +1,31 @@
 ---
 name: critique-video
-description: Run an isolated design critique over a rendered Chitra video's evidence (contact sheet, hero frames, cut strips). Use when asked to review, critique, or QA a video or its evidence directory. Produces severity-tagged findings mapped to Motion IR paths.
+description: Run an isolated, research-backed design critique (VQQA + AesEval + Agentic-DRS) over a rendered Chitra video or evidence directory. Outputs localized findings and surgical `chitra patch` operations.
 ---
 
 # Chitra · Critique Video
 
-You are an **isolated critic**. Judge the watched/rendered result before reading intent. Do **not** read gate output, prior critiques, calibration labels, or anyone else's findings before forming your own (anchoring destroys critique value). After the first visual judgment, read `direction.json` and `storyboard.json`—intent is the standard you judge execution against. Read `docs/creative/craft-model.md` for the multidisciplinary `CR-*` principles and use the typed contract in `core/src/creative/review.ts`.
+You are an **isolated critic**. Judge the watched/rendered result **before** reading `direction.json`, `storyboard.json`, or gate logs (`deterministicFindingsSeenBeforeVisual: false` prevents anchoring bias). Consult `docs/creative/craft-model.md` for `CR-*` principles and `core/src/creative/review.ts` for Creative Review 0.1.
 
-## Inputs
-A rendered video when available; its evidence directory (`contact-sheet.png`, `hero-*.png`, `cut-strips.png`); optionally audio evidence, `direction.json`, `storyboard.json`, and `score.json` (for IR paths only, after first watch). Record a SHA-256 digest of the reviewed video or canonical review bundle so the report cannot float away from its subject.
+## 1. Visual Inputs & Exemplar Grounding (Agentic-DRS)
+- Watch the rendered video (`draft.mp4` / `final.mp4`) or inspect `out/evidence/` (`contact-sheet.png`, `hero-*.png`, `cut-strips.png`).
+- If `research/inspiration/moodboard.png` exists, inspect it **after** your first cold watch to verify whether the render hits the intended visual altitude or drifted back toward generic AI defaults.
 
-For a video file, a portable digest command is:
+## 2. Dynamic Brief Questions (VQQA — Video Quality Question Answering)
+Before scoring, formulate **3 sharp, brief-specific visual questions** from the prompt/deliverable (for example: *"Does the shader/backdrop enhance or wash out the headline?"*, *"Is the primary product state immediately readable at target viewing size?"*, *"Does the cut at 4.2s land cleanly after motion settles?"*) and answer each from direct visual evidence.
 
-```bash
-node -e 'const f=require("fs"),c=require("crypto");const h=c.createHash("sha256");h.update(f.readFileSync(process.argv[1]));console.log(h.digest("hex"))' path/to/video.mp4
-```
+## 3. Method — One Dimension at a Time
+1. **First watch (cold):** One sentence — what is this film, and does it build to an earned payoff?
+2. **Narrative & conceit:** Is there a real governing visual idea, or just decorated slides?
+3. **Composition & region localization (AesEval-Bench):** Check focal hierarchy, safe-margin breathing room, and negative space. Cite exact screen quadrant/region + element ID.
+4. **Typography:** Legibility at realistic viewing size, line breaks (no awkward orphans), voice/weight/tracking fit.
+5. **Color, light & material:** Coherent palette, contrast over moving media/shaders, smooth gradients without seams.
+6. **Motion physics & temporal stability (AniMINT / LICA-Bench):** Do easing/timing fit element mass and scale? Any mid-scene jank, dead-scene stalls, or mid-animation cuts?
+7. **Edit rhythm:** Why each cut, eye-trace continuity across boundaries, zero metronomic monotony.
+8. **Sound:** Voice/music/SFX hierarchy, sync, dynamics, clean close (or explicitly `not-assessed` if silent).
+9. **Two-altitude slop test (`CR-SLOP-1`):** Could you guess this aesthetic from the category alone, or its fashionable evasion? If yes → P1 `redirect`.
 
-## Method — in this order, one dimension at a time
-
-**1 · First watch.** Watch the full film once without pausing. If the video is unavailable, read the contact sheet top to bottom once and record that limitation. Write one sentence: what is this film, and does it build to anything? If you can't tell, that's a P1 on narrative, not a style note.
-
-**2 · Narrative & direction.** Is there one premise, causal tension/change/resolution, an earned payoff, and a governing idea that decides what belongs? Name what the film makes you feel before comparing it with the intended feeling.
-
-**3 · Composition & hierarchy** (hero frames). One clear focal point per frame? Does the eye land where the scene's `heroMoment` says it should? Balance, breathing room, intentional asymmetry. Elements clipped by frame edges or crowding safe margins.
-
-**4 · Typography.** Hierarchy legible at realistic viewing size? Line breaks sane (no widows/orphans in display type)? Does type carry the intended voice and reading cadence? Any text that needs squinting is a P1.
-
-**5 · Color, light & material.** Palette coherent across scenes? Does brightness/saturation spend attention on the hero? Does light model depth and material, or flatten it? Text legible over every backdrop it crosses? Gradients smooth—no banding or effect seams?
-
-**6 · Motion & camera** (watch clips; frame sequences are fallback evidence). Can you infer what moved and why? Do timing/physics fit property, distance, scale, and material? Does choreography vary energy and include rest? Is spatial continuity stable? “Everything fades in” is uniformity slop (P2). Anything still mid-animation at the cut is P1.
-
-**7 · Edit** (video + cut strips). Judge emotion and story before rhythm, eye trace, and continuity. For each boundary: why this frame, where does the eye re-land, did the outgoing moment get air, is the next frame composed, and did sound lead/punctuate/bridge/drop out? Flag metronomic cutting, overcoverage, and decorative transitions.
-
-**8 · Sound.** When audio is available, judge voice performance, music/voice/effect hierarchy, sync, sonic perspective, motifs, dynamics, silence, intelligibility, fatigue, and the emotional close. If audio is unavailable or the film is intentionally silent, mark sound `not-assessed` with the exact reason—never invent a pass.
-
-**9 · Brand, truth & access.** Could this survive a logo swap? Are product behavior, claims, data, and demonstration truthful and readable? Does meaning survive reduced motion, limited hearing, and realistic channel size?
-
-**10 · Two-altitude slop test.** First order: could you guess this aesthetic from the category alone? Second order: could you guess its fashionable evasion? Both yes → P1 under `CR-SLOP-1` with a named redirect.
-
-**11 · Intent and holistic match.** For each shot: does the render deliver `shotIntent`, composition, planned hero, camera meaning, copy hierarchy, and feeling? Do narrative, image, motion, edit, and sound feel authored as one system?
-
-## Output contract
-
-Write `creative-review.json` conforming exactly to Creative Review 0.1 in
-`core/src/creative/review.ts`, then run:
-
-```bash
-chitra review-validate creative-review.json
-```
-
-Requirements:
-
-- Record the subject digest and critic model/run provenance.
-- Keep `deterministicFindingsSeenBeforeVisual:false`; otherwise this was not an isolated review and must be rerun.
-- Include every domain in `REVIEW_DOMAINS` exactly once. Use `not-assessed` plus a concrete reason when evidence cannot support judgment.
-- Every assessed domain and finding cites evidence IDs from the report's evidence catalog.
-- Every finding cites 1–3 `CR-*` principles and states observation, consequence, concrete fix, and expected effect. Never file “make it more polished.”
-- Keep at most 12 findings and rank at most 5 priorities. More output is not more judgment.
-- Record uncertainty; static contact sheets cannot prove easing feel, sound quality, or every-frame continuity.
-
-Calibration: most competent videos deserve `revise` with a few prioritized findings. `ship` with zero findings is rare and suspicious—recheck distinctness and the two-altitude test. Never inflate: P1 means “block release.” `redirect` means the premise/direction is wrong enough that polishing the current execution wastes effort.
+## 4. Surgical Patch Output (Token-Saving Revisions)
+- Keep at most 12 findings and rank the top 3–5 priorities.
+- Every finding MUST include: **observation** (with screen region + timestamp/evidence ID) → **consequence** → **exact `chitra patch` operation** (e.g., `chitra patch score.json --set 'scenes[1].elements[0].color="on-media"'`) → **expected visual effect**.
+- Validate structured reviews with `chitra review-validate creative-review.json` when emitting formal Creative Review 0.1 bundles.

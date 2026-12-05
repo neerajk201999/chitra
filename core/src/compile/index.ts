@@ -635,6 +635,22 @@ function renderElement(
       });
       return wrap(`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${bars}</svg>`);
     }
+    case "shader": {
+      const w = (el.width * viewport.width) / 100;
+      const h = (el.height * viewport.height) / 100;
+      const r = `${(el.radius * Math.min(viewport.width, viewport.height)) / 100}px`;
+      return wrap(
+        `<canvas class="chitra-shader" data-shader="${esc(sceneId)}--${esc(el.id)}" width="${Math.max(1, Math.round(w))}" height="${Math.max(1, Math.round(h))}" style="width:${w}px;height:${h}px;border-radius:${r};display:block;"></canvas>`
+      );
+    }
+    case "canvas": {
+      const w = (el.width * viewport.width) / 100;
+      const h = (el.height * viewport.height) / 100;
+      const r = `${(el.radius * Math.min(viewport.width, viewport.height)) / 100}px`;
+      return wrap(
+        `<canvas class="chitra-canvas2d" data-canvas="${esc(sceneId)}--${esc(el.id)}" width="${Math.max(2, Math.round(w * 2))}" height="${Math.max(2, Math.round(h * 2))}" style="width:${w}px;height:${h}px;border-radius:${r};display:block;"></canvas>`
+      );
+    }
     case "group":
       throw new Error(`Group "${el.id}" must be rendered through its scene composition`);
   }
@@ -811,6 +827,8 @@ function presetTweens(
       return [{ ...base, vars: { __countUp: true } }];
     case "draw-line":
       return [{ ...base, from: { scaleX: 0, transformOrigin: "left center" }, vars: { scaleX: 1 } }];
+    case "draw-stroke":
+      return [{ ...base, vars: { __drawStroke: true } }];
     case "drift":
       return [{ ...base, from: { x: -dx || 0, y: -dy || 0 }, vars: { x: dx || 0, y: dy || 0 } }];
     case "scale-drift":
@@ -1062,9 +1080,11 @@ export function compile(score: ScoreT, projectDir = "."): CompileResult {
     }
   }
 
-  // ADR-0010/0028: collect scene3d specs and typed internal state segments.
+  // ADR-0010/0028: collect scene3d specs, shader specs, and 2D canvas specs.
   let s3cursor = 0;
   const scene3dSpecs: Array<Record<string, unknown>> = [];
+  const shaderSpecs: Array<Record<string, unknown>> = [];
+  const canvasSpecs: Array<Record<string, unknown>> = [];
   for (const sc of score.scenes) {
     const resolved3d = resolveSceneTimeline(sc, {
       sceneStartMs: s3cursor,
@@ -1073,6 +1093,26 @@ export function compile(score: ScoreT, projectDir = "."): CompileResult {
       narrationWordStarts,
     });
     for (const el of sc.elements) {
+      if (el.type === "shader") {
+        shaderSpecs.push({
+          key: `${sc.id}--${el.id}`,
+          sceneStartMs: s3cursor,
+          sceneDurationMs: sc.durationMs,
+          seed: el.seed,
+          fragmentSrc: el.fragmentSrc,
+          palette: { bg: p.bg, primary: p.primary, accent: p.accent, text: p.text },
+        });
+      }
+      if (el.type === "canvas") {
+        canvasSpecs.push({
+          key: `${sc.id}--${el.id}`,
+          sceneStartMs: s3cursor,
+          sceneDurationMs: sc.durationMs,
+          seed: el.seed,
+          drawBody: el.drawBody,
+          palette: { bg: p.bg, surface: p.surface, primary: p.primary, accent: p.accent, text: p.text, textDim: p.textDim },
+        });
+      }
       if (el.type === "scene3d") {
         const track = resolved3d.find((item) => item.anim.preset === "three-keyframe-track" && item.anim.target === el.id);
         const frames = track?.anim.threeKeyframes;
@@ -1121,6 +1161,21 @@ export function compile(score: ScoreT, projectDir = "."): CompileResult {
   const hasScene3d = scene3dSpecs.length > 0;
   const hasLottie = lottieSpecs.length > 0;
   const lottieSpecsJson = JSON.stringify(lottieSpecs).replace(/</g, "\\u003c");
+  const shaderSpecsJson = JSON.stringify(shaderSpecs).replace(/</g, "\\u003c");
+  const canvasSpecsJson = JSON.stringify(canvasSpecs).replace(/</g, "\\u003c");
+  const figureBoundsJson = JSON.stringify(
+    (() => {
+      let acc = 0;
+      const out: Array<{ sceneId: string; startMs: number; durationMs: number }> = [];
+      for (const sc of score.scenes) {
+        if (sc.elements.some((e) => e.type === "figure")) {
+          out.push({ sceneId: sc.id, startMs: acc, durationMs: sc.durationMs });
+        }
+        acc += sc.durationMs;
+      }
+      return out;
+    })()
+  );
 
   const grain =
     score.style.grain > 0
@@ -1263,6 +1318,22 @@ SPECS.forEach(function (s) {
   if (!targets.length) { MISSING.push(s.targets); return; }
   var vars = { duration: s.durationMs / 1000, ease: s.ease, lazy: false };
   if (s.stagger) vars.stagger = { each: s.stagger.each, from: s.stagger.from };
+  if (s.vars.__drawStroke) {
+    targets.forEach(function (el) {
+      var nodes = el.matches && el.matches("path,circle,rect,line,polyline,polygon")
+        ? [el]
+        : Array.prototype.slice.call(el.querySelectorAll("path,circle,rect,line,polyline,polygon"));
+      if (!nodes.length) return;
+      nodes.forEach(function (node) {
+        var len = 1000;
+        try { if (typeof node.getTotalLength === "function") len = Math.max(1, node.getTotalLength()); } catch (e) {}
+        node.style.strokeDasharray = String(len);
+        node.style.strokeDashoffset = String(len);
+        tl.fromTo(node, { strokeDashoffset: len }, { strokeDashoffset: 0, duration: s.durationMs / 1000, ease: s.ease, lazy: false }, s.atMs / 1000);
+      });
+    });
+    return;
+  }
   if (s.vars.__countUp) {
     targets.forEach(function (el) {
       // The tween targets the element WRAPPER; the stat's data attributes live
@@ -1346,6 +1417,114 @@ var VIDMETA = ${JSON.stringify(
 var MEDIA = {};
 function pad5(n) { return ("0000" + n).slice(-5); }
 
+// Deterministic WebGL GLSL fragment shaders & 2D procedural canvases
+var SHADER_SPECS = ${shaderSpecsJson};
+var CANVAS_SPECS = ${canvasSpecsJson};
+var FIGURE_BOUNDS = ${figureBoundsJson};
+var SHADER_ERROR = null;
+var CANVAS_ERROR = null;
+
+function hexToVec3(hex) {
+  var h = String(hex || "#000000").replace("#", "");
+  if (h.length !== 6) return [0, 0, 0];
+  return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+}
+function mulberry32(a) {
+  var t = a >>> 0;
+  return function () {
+    t += 0x6D2B79F5;
+    var r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+var SHADER_RUNNERS = SHADER_SPECS.map(function (s) {
+  var canvas = document.querySelector('canvas[data-shader="' + s.key + '"]');
+  if (!canvas) return null;
+  var gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, alpha: true, antialias: true })
+    || canvas.getContext("experimental-webgl", { preserveDrawingBuffer: true, alpha: true, antialias: true });
+  if (!gl) { SHADER_ERROR = "WebGL context unavailable for shader " + s.key; return null; }
+  var vsSrc = "attribute vec2 a_pos; varying vec2 v_uv; void main(){ v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }";
+  function compileShader(type, src) {
+    var sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error("Shader compile error (" + s.key + "): " + gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+  try {
+    var vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+    var fs = compileShader(gl.FRAGMENT_SHADER, s.fragmentSrc);
+    var prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error("Shader link error (" + s.key + "): " + gl.getProgramInfoLog(prog));
+    }
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+    var posLoc = gl.getAttribLocation(prog, "a_pos");
+    var uTime = gl.getUniformLocation(prog, "u_time");
+    var uProg = gl.getUniformLocation(prog, "u_progress");
+    var uRes = gl.getUniformLocation(prog, "u_resolution");
+    var uSeed = gl.getUniformLocation(prog, "u_seed");
+    var uBg = gl.getUniformLocation(prog, "u_bg");
+    var uPri = gl.getUniformLocation(prog, "u_primary");
+    var uAcc = gl.getUniformLocation(prog, "u_accent");
+    var uTxt = gl.getUniformLocation(prog, "u_text");
+    return function (ms) {
+      var localMs = Math.max(0, Math.min(s.sceneDurationMs, ms - s.sceneStartMs));
+      var progress = s.sceneDurationMs > 0 ? localMs / s.sceneDurationMs : 0;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+      if (uTime) gl.uniform1f(uTime, localMs / 1000);
+      if (uProg) gl.uniform1f(uProg, progress);
+      if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height);
+      if (uSeed) gl.uniform1f(uSeed, s.seed);
+      if (uBg) gl.uniform3fv(uBg, hexToVec3(s.palette.bg));
+      if (uPri) gl.uniform3fv(uPri, hexToVec3(s.palette.primary));
+      if (uAcc) gl.uniform3fv(uAcc, hexToVec3(s.palette.accent));
+      if (uTxt) gl.uniform3fv(uTxt, hexToVec3(s.palette.text));
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+  } catch (err) {
+    SHADER_ERROR = String(err && err.message ? err.message : err);
+    return null;
+  }
+}).filter(Boolean);
+
+var CANVAS_RUNNERS = CANVAS_SPECS.map(function (s) {
+  var canvas = document.querySelector('canvas[data-canvas="' + s.key + '"]');
+  if (!canvas) return null;
+  var ctx = canvas.getContext("2d");
+  if (!ctx) { CANVAS_ERROR = "2D context unavailable for canvas " + s.key; return null; }
+  try {
+    var fn = new Function("ctx", "t", "progress", "width", "height", "palette", "seed", "rand", s.drawBody);
+    return function (ms) {
+      var localMs = Math.max(0, Math.min(s.sceneDurationMs, ms - s.sceneStartMs));
+      var progress = s.sceneDurationMs > 0 ? localMs / s.sceneDurationMs : 0;
+      var w = canvas.width / 2, h = canvas.height / 2;
+      var rand = mulberry32((s.seed + 1) * 2654435761);
+      ctx.save();
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      fn(ctx, localMs / 1000, progress, w, h, s.palette, s.seed, rand);
+      ctx.restore();
+    };
+  } catch (err) {
+    CANVAS_ERROR = String(err && err.message ? err.message : err);
+    return null;
+  }
+}).filter(Boolean);
+
 window.__chitra = {
   durationMs: DURATION_MS,
   fps: ${fps},
@@ -1357,6 +1536,18 @@ window.__chitra = {
     tl.time(Math.min(ms, DURATION_MS - 0.001) / 1000, false);
     seekLotties(ms);
     if (window.__three3d) window.__three3d.forEach(function (u) { u(ms); });
+    SHADER_RUNNERS.forEach(function (u) { u(ms); });
+    CANVAS_RUNNERS.forEach(function (u) {
+      try { u(ms); } catch (err) { if (!CANVAS_ERROR) CANVAS_ERROR = String(err && err.message ? err.message : err); }
+    });
+    FIGURE_BOUNDS.forEach(function (fb) {
+      var localMs = Math.max(0, Math.min(fb.durationMs, ms - fb.startMs));
+      var prog = fb.durationMs > 0 ? (localMs / fb.durationMs).toFixed(5) : "0";
+      document.querySelectorAll('.figure[data-chitra-scene="' + fb.sceneId + '"]').forEach(function (fig) {
+        fig.style.setProperty("--chitra-progress", prog);
+        fig.style.setProperty("--chitra-scene-ms", String(Math.round(localMs)));
+      });
+    });
     var waits = [];
     VIDMETA.forEach(function (v) {
       var m = MEDIA[v.key];
@@ -1400,7 +1591,7 @@ window.__chitra = {
         // chitra-vid frames get src injected by the renderer post-load
         return img.getAttribute("src") && !(img.complete && img.naturalWidth > 0);
       }).map(function (img) { return img.getAttribute("src"); });
-      return { fontsOk: ok, missingTargets: MISSING, badImages: badImages, glError: window.__three3dError || null, lottieError: LOTTIE_ERROR };
+      return { fontsOk: ok, missingTargets: MISSING, badImages: badImages, glError: window.__three3dError || null, lottieError: LOTTIE_ERROR, shaderError: SHADER_ERROR, canvasError: CANVAS_ERROR };
     });
   },
   lottieState: function (key) { return LOTTIE_STATE[key] == null ? null : LOTTIE_STATE[key]; },
