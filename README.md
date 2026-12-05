@@ -1,53 +1,51 @@
 # Chitra
 
-**The open-source creative harness that turns any coding agent into a top 0.1% motion-design studio.**
+**Turn any coding agent into a motion-design studio.**
 
-Generative video models hallucinate UI and cannot obey a brand system. Code renderers give agents a blank canvas with zero taste. **Chitra solves the missing layer**: it gives **Claude Code, Codex, Google Antigravity, Cursor, and Gemini CLI** grounded visual research, liberated multi-medium rendering (UI, GLSL shaders, 2D canvas, 3D, Lottie, footage, generative clips), parallel deterministic rendering, 40+ spatial & temporal pixel gates, and research-backed VLM critique — with **zero API keys and zero hosted lock-in**.
+Generative video models struggle with crisp UI text, brand consistency, and surgical edits. Code renderers give agents a timeline with no research tools or visual checks. Chitra bridges that gap: your agent researches real references, authors videos in structured code, verifies every frame against real pixels, and ships reproducible exports — locally, with zero API keys.
 
 ---
 
-## Why Chitra Exists
+## Why Chitra
 
-| Tool | What It Solves | What Breaks |
+| Approach | Strength | Gap |
 | :--- | :--- | :--- |
-| **Generative Video** *(Sora, Veo, Runway, Kling)* | Cinema textures & photorealistic B-roll | Hallucinates UI text; non-deterministic; changing one word forces a full re-roll. |
-| **Code Renderers** *(Remotion, Motion Canvas, Manim)* | Programmatic frame rendering | Blank canvas with **zero taste**, no visual research, no pixel self-verification, no critique loop. |
-| **Prompt-to-HTML** *(HyperFrames)* | Fast LLM HTML-to-MP4 | Raw unpatchable HTML; no typed IR, no scene-hash cache, no pixel contrast/overlap gates. |
-| **Chitra** *(Open Source, MIT)* | **Taste + Determinism + Any Medium + Self-Verification** | **Grounded research (`inspire`/`decompose`), liberated mediums (`shader`/`canvas`/`figure`/`scene3d`/`video`), parallel cached renders, 40+ pixel gates, surgical `patch`, and built-in `mcp`.** |
+| **Generative video** *(Sora, Veo, Runway)* | Photorealistic B-roll and textures | Hallucinates UI text; non-deterministic; one word change forces a full re-render. |
+| **Code renderers** *(Remotion, Motion Canvas)* | Programmatic frame rendering | No built-in visual research, design checks, or review loop. |
+| **Prompt-to-HTML** *(HyperFrames)* | Fast HTML-to-MP4 | Unstructured HTML with no diffable IR, scene caching, or pixel contrast gates. |
+| **Chitra** *(MIT)* | **Research + Any Medium + Pixel Checks** | **Live web moodboards, custom shaders/2D canvas/UI/3D/footage, parallel cached renders, pixel verification, surgical `patch`, and built-in `mcp`.** |
 
 ---
 
-## Who Uses It & What You Can Build
+## What You Can Build
 
-- **Founders & Product Teams:** Launch films, changelog drops, and interactive product demos grounded in your real UI & brand typography (`chitra inspire`, `chitra snap`, `chitra font`).
-- **Design Engineers & Creative Technologists:** Procedural GLSL WebGL shaders (`shader`), seek-driven 2D generative art (`canvas`), kinetic typography (`100..900` weights, `-0.08..0.40em` tracking), SVG path drawing (`draw-stroke`), and deterministic Three.js (`scene3d`).
-- **Creators & Video Editors:** Word-addressed talking-head & podcast cuts (`transcript-lock`, `edit-render`), hybrid Sora/Veo B-roll + crisp UI overlays (`media-info`), and instant 9:16 social reflow (`chitra reflow`).
-- **Docs & Web Teams:** Transparent overlays (`--alpha` `.webm`/`.mov`) and looping `.webp`/`.gif` hero animations for GitHub READMEs.
+- **Product launches & UI demos:** Capture live screenshots (`snap`), style with any open-source font (`font`), and animate real DOM/SVG interfaces with cursor choreography.
+- **Shaders & generative motion:** Render seek-driven WebGL GLSL `shader` scenes, 2D `canvas` visuals, SVG `draw-stroke` paths, and Three.js `scene3d` models.
+- **Founder & podcast edits:** Cut talking-head footage by exact transcript words (`transcript-lock`, `edit-render`) and layer crisp titles on top.
+- **Multi-format exports:** Reflow 16:9 to `9:16` or `1:1` (`reflow`), export `.mp4`, transparent `--alpha` `.webm`/`.mov`, or looping `.webp`/`.gif`.
 
 ---
 
-## Start in 30 Seconds (Any Agent Client)
+## Quick Start
 
 Requirements: **Node.js 22.12+**, **FFmpeg** on `PATH`, and Chrome, Chromium, or Edge.
 
-### 1. Install CLI + Skills Across All Clients
+### 1. Install CLI & Agent Skills
 
 ```bash
 npx --yes chitra-video@next setup
 ```
 
-Target a specific harness if desired: `--agent claude-code | codex | antigravity | cursor | gemini-cli`.
-
-Or from source:
+Target a specific client with `--agent claude-code | codex | antigravity | cursor | gemini-cli`, or install from source:
 
 ```bash
 git clone https://github.com/neerajk201999/chitra.git && cd chitra
 ./scripts/setup.sh
 ```
 
-### 2. Optional Built-In MCP Server (`chitra mcp`)
+### 2. Optional MCP Server (`chitra mcp`)
 
-Add Chitra to **Claude Code, Codex, Antigravity, Cursor, or Gemini CLI** via stdio MCP so your agent gets typed JSON tools (`chitra_doctor`, `chitra_schema`, `chitra_patch`, `chitra_check`, `chitra_frame`, `chitra_inspire`, `chitra_media_info`, `chitra_reflow`):
+Add Chitra as a stdio MCP server in Claude Code, Codex, Antigravity, Cursor, or Gemini CLI:
 
 ```json
 {
@@ -60,75 +58,75 @@ Add Chitra to **Claude Code, Codex, Antigravity, Cursor, or Gemini CLI** via std
 }
 ```
 
-### 3. Ask Your Agent for Any Film
+### 3. Prompt Your Agent
 
-> Run `chitra doctor` and `chitra schema --compact`. Research visual references for **\<your product or concept\>**, pick the sharpest medium (UI, GLSL shader, 2D canvas, 3D, or footage), and direct a 20-second film. Iterate with `chitra patch` until `chitra check` has 0 hard defects and the critique passes.
-
----
-
-## Built for Speed & Token Efficiency (Swiss-Knife Architecture)
-
-- **Adaptive Execution Modes:** Simple prompts run in **Express Mode** (straight to `score.json` → `check` → `render`); flagship launches run in **Studio Mode** (grounded `inspire` moodboard → Conceit Gate + 3 Kill Tests → still-first `direction-probes` → `release`); raw clips run in **Footage Mode** (`transcript-lock` → `edit-render`).
-- **80–90% Fewer Tokens:** `chitra schema --compact` replaces reading 1,200-line schema files (~750 tokens); `chitra patch` applies surgical JSON diffs without rewriting whole files; `moodboard.png` replaces inspecting 6 separate screenshots.
-- **3x–5x Faster Parallel Rendering:** Multi-scene films render across a bounded parallel Chrome worker pool (`--concurrency`), skip unchanged scenes via SHA-256 scene caching, and stream directly to FFmpeg.
-- **0.1s Instant Live Player (`chitra preview`):** Scrub at 60fps in your browser with safe-zone guides (`[G]`) and live hot-reload whenever `score.json` changes.
-- **40+ Spatial & Temporal Pixel Gates (`chitra check`):** Measures real rendered pixel contrast (WCAG 2.1), safe-zone clipping, overlaps, reading speed, blank frames, and temporal physics (`QE-JANK-1`, `QE-STALL-1`). Hard physics defects block; artistic style choices stay liberated.
+> Run `chitra doctor` and `chitra schema --compact`. Research visual references for **\<your product or idea\>**, choose the right medium, and build a 20-second video. Iterate with `chitra patch` until `chitra check` passes with 0 hard defects.
 
 ---
 
-## Command Reference
+## How It Works
+
+1. **Research:** `chitra inspire <urls...>` captures 2x screenshots, extracts computed palettes, fonts, and polarity, and builds `moodboard.png` for your agent to inspect. `chitra decompose` extracts cuts and colors from reference videos.
+2. **Plan:** Simple prompts go straight to `score.json`. Larger launches can lock constraints (`intake`), test concepts, and verify hero stills before animating.
+3. **Build:** Author scenes with text, UI figures, GLSL shaders, 2D canvas, 3D primitives, particles, Lottie, video plates, and audio. Edit surgically with `chitra patch` instead of rewriting whole files.
+4. **Check & Preview:** `chitra check` inspects real rendered frames for contrast (WCAG), safe zones, overlap, blank scenes, and frame-to-frame jank. `chitra preview` opens a local 60fps hot-reloading browser player.
+5. **Export:** Render in parallel across scenes with SHA-256 scene caching (`chitra render`), or generate a hash-verified release bundle (`chitra release`).
+
+---
+
+## Commands
 
 ```bash
-# Readiness & token-saving IR tools
-chitra doctor [--json]                         # audit Node, FFmpeg, Chrome, skills & tools (yt-dlp, whisper, gh)
-chitra capabilities --json                     # inspect native / asset-assisted / unsupported capabilities
-chitra schema [--compact | --element shader]   # ultra-dense Motion IR cheat sheet (~750 tokens)
-chitra font "Plus Jakarta Sans" --weights 400,700,900  # fetch & SHA-256 lock any open-source WOFF2 font
-chitra patch score.json --set 'scenes[0].durationMs=3200'  # validated surgical JSON patch
+# Setup & schema
+chitra doctor [--json]                         # check Node, FFmpeg, Chrome, skills, and tools (yt-dlp, whisper, gh)
+chitra capabilities --json                     # inspect supported native vs asset-assisted features
+chitra schema [--compact | --element shader]   # compact IR reference (~750 tokens)
+chitra font "Plus Jakarta Sans"                # download and hash-lock open-source WOFF2 weights locally
+chitra patch score.json --set 'scenes[0].durationMs=3200'  # validated surgical edit
 
-# Research, inspiration & resource collection
-chitra inspire <urls...> -o research/          # 2x screenshots + live palette/type/polarity + moodboard.png
-chitra snap <url> -o assets/ui.png             # capture a clean high-DPI product screenshot
-chitra fetch <url> -o assets/hero.png          # download & normalize imagery with SHA-256 provenance
-chitra media-info clip.mp4 --json              # probe resolution, durationMs, fps, codec, audio & SHA-256
-chitra decompose ref.mp4 -o style-dna.json     # dissect reference video cuts, colors & Style DNA
-chitra bed / chitra sfx-kit / chitra analyze-audio  # license-free audio beds, SFX & beat detection
+# Research & media
+chitra inspire <urls...> -o research/          # screenshots + palette/font extraction + moodboard.png
+chitra snap <url> -o assets/ui.png             # high-DPI webpage screenshot
+chitra fetch <url> -o assets/hero.png          # download image with SHA-256 log
+chitra media-info clip.mp4 --json              # inspect dimensions, duration, fps, codec, audio, and SHA-256
+chitra decompose ref.mp4 -o style-dna.json     # extract cuts and color profile from a reference video
+chitra bed / chitra sfx-kit / chitra analyze-audio  # synthesized audio beds, SFX, and beat detection
 
-# Direction, footage editing & reflow
-chitra intake / brand-lock / direction-probes  # locked briefs, brand rules & still-first search
-chitra transcript-lock / edit-render           # word-addressed footage editing preserving clip audio
-chitra reflow score.json --aspect 9:16 -o social.score.json  # adapt 16:9 ↔ 9:16 ↔ 1:1
+# Planning & editing
+chitra intake / brand-lock / direction-probes  # lock brief, brand rules, and still comparisons
+chitra transcript-lock / edit-render           # word-addressed video cutting with preserved audio
+chitra reflow score.json --aspect 9:16 -o social.score.json  # adapt 16:9 <-> 9:16 <-> 1:1
 
-# Preview, gate, render, critique & ship
-chitra preview score.json                      # instant 60fps local player with safe-zone HUD & hot-reload
-chitra check score.json                        # static + spatial + temporal pixel gates
-chitra frame score.json -t 1500 -o peek.png    # single-frame PNG preview in seconds
-chitra evidence score.json -o out/evidence     # contact sheet + hero frames + cut strips for VLM critique
-chitra render score.json -o out/draft.mp4 -q draft          # parallel cached draft render
+# Preview, check & render
+chitra preview score.json                      # 60fps local browser player with safe-zone guides & live reload
+chitra check score.json                        # static + rendered-frame pixel checks
+chitra frame score.json -t 1500 -o peek.png    # single-frame PNG preview
+chitra evidence score.json -o out/evidence     # contact sheet + hero frames + cut strips
+chitra render score.json -o out/draft.mp4 -q draft          # parallel cached render
 chitra render score.json -o out/overlay.webm --alpha        # transparent overlay (.webm / .mov / .webp / .gif)
 chitra release intake.lock.json direction.json storyboard.json score.json -o out/final.mp4 -e out/evidence -r out/release.json
-chitra verify-release out/release.json         # cryptographically verify inputs, assets, video & evidence
+chitra verify-release out/release.json         # verify input, asset, output, and evidence hashes
 chitra mcp                                     # start stdio MCP server
 ```
 
 ---
 
-## Repository Map
+## Repository Structure
 
-- [`AGENTS.md`](AGENTS.md) · [`GEMINI.md`](GEMINI.md) — Universal client entry points (Claude Code, Codex, Antigravity, Cursor, Gemini CLI)
-- [`skills/`](skills/) — Canonical skills (`create-video`, `critique-video`, `video-workflows`)
-- [`core/`](core/) — TypeScript engine, Motion IR compiler (`shader`, `canvas`, `scene3d`, `figure`, `lottie`), parallel renderer, gates, preview server & MCP server
+- [`AGENTS.md`](AGENTS.md) · [`GEMINI.md`](GEMINI.md) — Agent entry points (Claude Code, Codex, Antigravity, Cursor, Gemini CLI)
+- [`skills/`](skills/) — Agent skills (`create-video`, `critique-video`, `video-workflows`)
+- [`core/`](core/) — TypeScript engine, compiler, parallel renderer, pixel checks, preview server, and MCP server
 - [`examples/`](examples/) — Ready-to-run examples (`launch-film`, `social-short`, `intake`, `brand-system`)
 - [`docs/`](docs/) — [Install guide](docs/INSTALL.md), [Motion language](docs/motion/motion-language.md), [Craft model](docs/creative/craft-model.md), [Reference compendium](docs/research/reference-compendium.md), and [ADRs](docs/decisions/README.md)
-- [`benchmarks/`](benchmarks/) — Determinism, gate catch-rate, calibration, and release-integrity benchmarks
+- [`benchmarks/`](benchmarks/) — Determinism, pixel-check, calibration, and release benchmarks
 
 ## Contributing
 
-Maintainers start at [`CLAUDE.md`](CLAUDE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). Run the shared acceptance contract with:
+See [`CLAUDE.md`](CLAUDE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). Run the test contract with:
 
 ```bash
-node scripts/verify.mjs --quick   # build, unit tests, repo checks, skill integrity, example gates
-node scripts/verify.mjs           # full benchmark suite + runtime probe + npm pack dry-run
+node scripts/verify.mjs --quick   # build, unit tests, repo links, skill hashes, example checks
+node scripts/verify.mjs           # full benchmark suite + runtime probe + package dry-run
 ```
 
 MIT licensed.

@@ -1,7 +1,7 @@
 {
   "name": "chitra",
   "version": "1.1.0",
-  "description": "Direct, render, inspect, and revise cinematic motion-design videos with a deterministic quality floor.",
+  "description": "Turn your coding agent into a motion-design studio: research references, build videos in code, verify every frame, and ship.",
   "author": {
     "name": "Neeraj Kanoi",
     "url": "https://github.com/neerajk201999"

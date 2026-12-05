@@ -1,9 +1,5 @@
 # Chitra — Gemini CLI & Google Antigravity Entry Point
 
-Read and follow [AGENTS.md](AGENTS.md). For video creation, follow
-[skills/create-video/SKILL.md](skills/create-video/SKILL.md); for rendered-video
-review, follow [skills/critique-video/SKILL.md](skills/critique-video/SKILL.md).
+Read and follow [AGENTS.md](AGENTS.md). Use [skills/create-video/SKILL.md](skills/create-video/SKILL.md) to create videos and [skills/critique-video/SKILL.md](skills/critique-video/SKILL.md) to review renders.
 
-Use `chitra doctor` first, `chitra schema --compact` to save context tokens,
-`chitra inspire` for grounded visual research, `chitra patch` for surgical edits,
-and `chitra mcp` if running over stdio MCP.
+Start with `chitra doctor`, use `chitra schema --compact` instead of raw schema files, `chitra inspire` for visual research, `chitra patch` for edits, and `chitra mcp` for stdio MCP.

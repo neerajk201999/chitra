@@ -1,7 +1,7 @@
 {
   "name": "chitra-video",
   "version": "1.1.0",
-  "description": "Deterministic Chitra core: multimodal intake, transcript editing and evidence, Motion IR, rendering, gates, and critic evidence",
+  "description": "Motion-design video engine and CLI for coding agents: visual research, code-driven rendering, pixel checks, live preview, and MCP.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
