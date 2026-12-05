@@ -30,15 +30,27 @@ Tokens, not milliseconds: `instant` 100ms · `quick` 200ms · `standard` 300ms �
 
 - MO-CHOR-1: stagger children ≤ 60ms apart, total stagger ≤ `emphasis`; more than 8 simultaneously-animating elements per scene is a violation.
 - MO-CHOR-2: one hero motion per scene — everything else supports it (scale hierarchy: hero amplitude ≥ 2× supporting amplitude).
-- MO-CHOR-3: transform composition (position/scale/rotation on distinct wrappers) is compiler-managed; authors state intent, never stacked tweens.
+- MO-CHOR-3: transform composition is compiler-managed; authors use curated intent presets by default. Frame-addressed transform tracks are the explicit, reasoned exception in MO-KEY-1.
+- IR-GROUP-1: a `group` establishes a bounded local coordinate/compositing
+  context and may own nested groups to depth eight; every child has exactly one
+  owner, and missing, duplicate, multiply-owned, cyclic, or over-depth
+  hierarchies are P1. *(schema + static + compiler — ADR-0021/0042)*
 - MO-CHOR-4 (draft): motion enters from narrative direction — continuity of screen direction across cuts unless a pattern-interrupt is declared.
 - MO-CHOR-5: one entrance per element per scene — a second enter without an exit between re-hides it first and reads as a blink; event reactions use `pulse` (never touches opacity). *(P2, static)*
 
-- MO-PART-1: particle fields are bounded (≤ 400 dots) and ambient by default; shimmer opacity floors at 0.22 (dots never fully vanish); `morphTo` only on `particle-morph`. Formations: grid / ring / scatter (seeded, deterministic). *(P1, static — ADR-0009)*
+- MO-PART-1: particle field structure must be valid: shimmer opacity floors at 0.22 (dots never fully vanish); `morphTo` only appears on `particle-morph`; custom formations have normalized in-bounds points; custom morph source/destination counts match. *(P1 hard defect, schema + static — ADR-0009/0020)*
+- MO-PART-2: fields above 400 dots require a visible performance/density review; high density is permitted when intentional. *(P1 style flag, static — ADR-0009/0020/0041)*
 
 - MO-AUD-4: `at.onBeat` requires a declared `audio.music.beats` grid (from `chitra analyze-audio`); out-of-range beat index is a hard error. Motion snaps to the actual track. *(P1, static — ADR-0011)*
+- MO-AUD-5: `at.onNarrationWord` must cite one declared word whose absolute
+  start occurs inside the animation's scene. Word-addressed motion shares the
+  frozen narration clock; missing or cross-scene cues are hard errors.
+  *(P1, static — ADR-0044)*
 
 - MO-3D-1: a 3D hero subject settles — gentle oscillation ≤30°, never a perpetual spin (screensaver = slop). Real 3D via curated `scene3d` primitives (card/coin/slab), Three.js driven by the seek clock, SwiftShader-deterministic. *(P2, static — ADR-0010)*
+- MO-3D-2: exact internal 3D tracks use `three-keyframe-track` on one `scene3d` target, begin at relative frame 0, remain within their scene, use only typed mesh/camera/key-light/fill-light/exposure properties and token easings, and carry `override.reason`. The final frame sets duration; incompatible preset controls and multiple internal-track owners are forbidden. A DOM `keyframe-track` may independently animate the containing canvas. *(P1, schema + static — ADR-0028)*
+
+- MO-KEY-1: exact transform tracks use `keyframe-track`, begin at relative frame 0, remain within their scene, use only typed properties/token easings, and carry `override.reason` explaining why a curated preset is insufficient. A track's final frame determines duration from the score FPS; it never mixes duration, distance, direction, stagger, waypoint, morph, or raw-easing controls. *(P1, schema + static — ADR-0013)*
 
 ## Pacing & editing (MO-EDIT)
 
@@ -54,12 +66,16 @@ Tokens, not milliseconds: `instant` 100ms · `quick` 200ms · `standard` 300ms �
 - MO-TYPE-2: WCAG AA contrast held on *every frame* text is visible, including over moving media.
 - MO-TYPE-3: text animates as blocks or lines; per-character effects only in `brand-film` with `override.reason` (the classic AI tell).
 - MO-TYPE-4: platform safe zones (per-target caption/UI margins) are gate-enforced.
+- MO-TYPE-5: non-bundled brand fonts are project-local WOFF2 faces declared at
+  the exact used weight with source provenance; bytes are embedded offline and
+  participate in cache/release identity. Remote fonts and silent fallback are
+  forbidden. *(P1, schema + compiler + conformance — ADR-0040)*
 
 ## Audio (MO-AUD)
 
-- MO-AUD-1 (enforced): the delivered mix is loudness-normalized to −14 LUFS integrated, −1.5 dBTP — the streaming/social target. Applied in the mux, and the FINAL output is measured back with ebur128 (a deviation warns; audit A5). Not trusted from the source file.
+- MO-AUD-1 (enforced): the delivered mix is loudness-normalized to −14 LUFS integrated, −1.5 dBTP — the streaming/social target. Applied in the mux, not trusted from the source file.
 - MO-AUD-2 (enforced): when a beat grid is declared (`audio.music.bpm`), `brand-film` cuts land within 80ms of a beat; the gate reports the exact nudge. Undeclared tempo disables the rule — never guess a grid.
-- MO-AUD-5 (draft): music tails fade over 500–1200ms and end *with* the picture; audio that outlives the last frame is a P1.
+- MO-AUD-3 (draft): music tails fade over 500–1200ms and end *with* the picture; audio that outlives the last frame is a P1.
 - **MO-AUD-3** — SFX are sparse and attached to choreography: sounds fire at an animation's resolved start, max 2 per scene; bed at −14 LUFS integrated, mix limited to −1 dBTP. Sound marks hero moments, never every move. *(P2, static gate; ADR-0007)*
 
 ## Media (MO-MED)
@@ -76,17 +92,5 @@ Tokens, not milliseconds: `instant` 100ms · `quick` 200ms · `standard` 300ms �
 Named tells, maintained on a saturation cadence: purple-gradient-on-dark default aesthetic · per-character rainbow text reveals · everything-fades-in uniformity · stock-footage + TTS + karaoke-caption assembly · drop-shadow abuse · emoji-as-design · fake blur glassmorphism everywhere · uniform 500ms-everything timing · centered-text-slide sequences (slideshow risk) · zoom-drift on static images as the only motion.
 Two-altitude test (from Impeccable, adapted): *first order* — could you guess this video's look from its category alone? *second order* — could you guess its evasion? Both yes → P1 finding.
 
-## Enforced gate inventory (the law == the code)
-
-This is the authoritative list of every rule ID that fires in `core/src/gates/index.ts`, kept in sync with the code (audit 2026-07-16 fixed prior doc↔code drift). If a rule is here, it is enforced; if it is elsewhere in this doc marked `draft`, it is not yet.
-
-**Schema / relational integrity (IR-\*):** IR-REF-1 (broken relational timing) · IR-REF-2 (animation targets a missing element) · IR-CUR-1 (cursor/waypoint misuse) · IR-FIG-1 (figure internal-state continuity across cuts).
-**Motion language (MO-\*):** MO-DUR-1 (hero ≥ standard, support ≤ dramatic) · MO-DUR-2 (exit ≤ entrance) · MO-EASE-1/2 · MO-CHOR-1/2/5 · MO-EDIT-1/2/3/5 · MO-TYPE-1/2/4 · MO-FIG-1 (figure text size floor) · MO-MED-1 · MO-AUD-2/3/4 · MO-PART-1 · MO-3D-1 · MO-REG-1 (register motion-coverage floor) · MO-SLOP-1/2.
-**Rendered-frame quality (QE-\*):** QE-OVERLAP-1 (text overlap) · QE-BLANK-1 (blank/dead frame).
-**Creative conformance (CC-CONF-\*, ADR-0012):** CC-CONF-1..5 (Score honors the Direction — beats, hero moments, pacing).
-**Creative constitution proxies (CC-\*):** CC-RHY-4 (rushed close) — first measurable promotion from the constitution (§8).
-
-Doc-only / draft (NOT enforced yet): MO-CHOR-3/4, MO-EDIT-4, MO-TYPE-3, MO-MED-2/3, MO-AUD-5, and all narrative/camera/colour constitution rules (CC-NARR/CAM/COL/COMP/TYPE/BRAND) except those promoted above. MO-AUD-1 and MO-MED-4 are realized in the mux/schema respectively, not as gate findings.
-
 ---
-**Growth protocol:** new rules enter as `draft` with evidence links; promotion to `enforced` requires a gate implementation + a benchmark case in ChitraBench + an entry in the inventory above. Rules never live only in prose (OpenMontage's failure mode).
+**Growth protocol:** new rules enter as `draft` with evidence links; promotion to `enforced` requires a gate implementation + a benchmark case in ChitraBench. Rules never live only in prose (OpenMontage's failure mode).

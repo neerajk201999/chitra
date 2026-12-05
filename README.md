@@ -1,71 +1,151 @@
 # Chitra
 
-**The AI-native operating system for cinematic video creation.** Point your coding agent at it and ask for a launch film — Chitra gives the agent the taste, the guardrails, and a deterministic renderer, so the output aims at Apple/CRED/Linear-grade brand and product films, not "AI video."
+**The AI-native creative harness for cinematic motion-design video.**
 
-No API keys. No hosted service. Your agent does the reasoning; Chitra does the pixels — and refuses to ship slop.
+Point your coding agent at Chitra and describe the film you want. Chitra gives your agent **taste, visual research, real asset collection, deterministic rendering, and quality gates that refuse slop** — so the output aims at Apple, Linear, Stripe, and A24-grade craft instead of generic "AI video."
+
+No API keys. No hosted service. Your agent thinks, researches, and directs; Chitra handles the pixels, contracts, and proof.
 
 ---
 
-## Quickest start — hand it to your agent
+## Start in 30 seconds — hand it to your agent
 
-In **Claude Code, Cursor, Codex, Gemini CLI, or Google Antigravity**, paste this:
+In **Claude Code, Cursor, Codex, Gemini CLI, or Google Antigravity**, paste:
 
-> Clone https://github.com/neerajk201999/chitra, run its `scripts/setup.sh`, then read `AGENTS.md` and make me a 20-second launch film for **<your product>**. Iterate until `chitra check` is green.
+> Install Chitra (`npx --yes chitra-video@next setup`), run `chitra doctor`, read `AGENTS.md`, research the best visual references for **\<your product or idea\>**, and direct a 20-second launch film. Iterate until `chitra check` is green and the critique passes.
 
-That's it. The agent clones, builds, reads its own instructions ([AGENTS.md](AGENTS.md)), and drives the create → gate → critique → revise loop. **Claude Code** users get the skills automatically (they're in [`.claude/skills/`](.claude/skills)); **Cursor** users get the rule in [`.cursor/rules/`](.cursor/rules).
+Or from a cloned repo:
 
-## Human start — one command
+> Clone `https://github.com/neerajk201999/chitra`, run `./scripts/setup.sh`, read `AGENTS.md`, and build a 20-second launch film for **\<your product or URL\>**.
 
-Requirements: **Node 22.12+** and **ffmpeg** on your PATH.
+Your agent handles the entire loop: environment check → visual research & moodboard → conceit & direction → storyboard & still proof → Motion IR score → deterministic render → isolated critique → surgical revision → verified release.
+
+---
+
+## Install & first render (Human CLI)
+
+Requirements: **Node.js 22.12+**, **FFmpeg** on `PATH`, and an installed Chromium-family browser (Chrome, Chromium, or Edge).
+
+### Option A — One-command install (recommended)
 
 ```bash
-git clone https://github.com/neerajk201999/chitra && cd chitra && ./scripts/setup.sh
+npx --yes chitra-video@next setup
 ```
 
-`setup.sh` checks your toolchain, builds, links the `chitra` command, and runs a probe (which downloads Chrome for Testing once, ~150MB — installs themselves are 7 seconds / ~107MB). Then:
+Installs the `chitra` CLI globally, installs matching Chitra skills for your detected coding agents (`--agent cursor|claude-code|codex|gemini-cli`), and verifies FFmpeg + Chrome.
+
+### Option B — From source
+
+```bash
+git clone https://github.com/neerajk201999/chitra.git && cd chitra
+./scripts/setup.sh
+```
+
+### Your first video in 60 seconds
 
 ```bash
 mkdir my-film && cd my-film
-chitra init . --style night --title "My film"   # a gate-passing starter score
-chitra render score.json -o out.mp4 -q draft    # your first video, in seconds
+chitra doctor                                               # verify toolchain & optional creative tools
+chitra init . --style night --register brand-film --title "Launch"
+chitra check score.json                                     # 40+ static & rendered-frame quality gates
+chitra render score.json -o out/preview.mp4 -q draft        # fast 12fps diagnostic preview
 ```
 
-Once published to npm it's simply `npm install -g @neeraj201999/chitra` — check [the package page](https://www.npmjs.com/package/@neeraj201999/chitra).
+See [Install and use Chitra](docs/INSTALL.md) for per-agent plugin setup (Claude Code, Codex, Cursor, Gemini CLI) and [Quickstarts](docs/quickstarts/README.md) for ready-to-use prompts.
 
-## The loop
+---
 
+## How Chitra adds *taste*
+
+Frontier models can already write valid code. What separates forgettable AI output from top 0.1% motion design is **grounded visual research, a real conceit, and an unforgiving critique loop**:
+
+```text
+brief + links/footage
+   → research & dissect (chitra inspire / decompose / snap / fetch)
+   → conceit & kill tests (guessability · no-words · brief-specificity)
+   → still-first direction & storyboard (chitra direction-probes / board)
+   → Motion IR score + deterministic render (GSAP · SVG · Three.js · Lottie · audio)
+   → 40+ quality gates (chitra check) + isolated visual critique (CR-*)
+   → surgical revision (≤3 passes) → verified release (chitra release)
 ```
-prompt → direction → design → motion → render → critique → revision → video
+
+- **Grounded visual research (`chitra inspire`)** — Captures high-DPI screenshots of real products and design benchmarks, extracts live palettes, typography scales, polarity, and motion signals, and builds a composite `moodboard.png` + `inspiration.json` so your agent designs from real craft instead of training-data clichés.
+- **Reference dissection (`chitra decompose` & `chitra compare`)** — Measures real reference videos into exact cut rhythms, shot strips, and Style DNA, and compares your output frame-by-frame against the target.
+- **The Conceit Gate** — Refuses "dark bg + glow + fade-up" defaults. Every film declares a brief-specific visual conceit and survives three kill tests (*Guessability*, *No-Words*, *Brief-Specificity*) before animating.
+- **Deterministic rendering & 40+ quality gates** — Same `score.json`, byte-identical frames (SHA-256 verified). Gates inspect real rendered pixels for contrast (WCAG), safe zones, overlap, reading time, dead air, hierarchy, and slop signatures — mapping every finding to an exact IR path.
+- **Word-addressed footage editing** — Cut talking-head or product footage by exact words and meaning (`chitra transcript-lock`, `chitra edit-render`, `chitra edit-evidence`) while preserving clip audio.
+- **Environment & tooling awareness (`chitra doctor`)** — Tells your agent exactly what's installed (Node, FFmpeg codecs/filters, Chrome, agent skills, `yt-dlp`, `whisper`, `gh`) with one-line install hints.
+
+---
+
+## What you can build
+
+| Workflow | Just ask your agent… |
+| :--- | :--- |
+| **Product launch film** | *"Inspect `https://yourproduct.com`, capture real UI screenshots, and direct a 25s launch film."* |
+| **Feature / changelog demo** | *"Build a 15s crisp UI walkthrough of our new command palette using our brand colors and fonts."* |
+| **Reference-matched film** | *"Dissect `reference.mp4` and create an original 20s film with the same pacing and typographic discipline."* |
+| **Talking-head / founder cut** | *"Tighten `founder-raw.mp4` into a 45s story cut using the transcript, add title cards and subtle audio bed."* |
+| **Social short (9:16)** | *"Make a 12s beat-synced 9:16 teaser with a strong visual hook in the first second."* |
+
+---
+
+## Command cheat sheet
+
+### 1. Setup & readiness
+```bash
+chitra doctor [--json]                         # audit Node, FFmpeg, Chrome, skills & creative tools
+chitra capabilities --json                     # inspect native / asset-assisted / unsupported capabilities
+chitra init . --style night --title "My Film"  # create a gate-passing starter score
 ```
+
+### 2. Research, inspiration & resource collection
+```bash
+chitra inspire <urls...> -o research/          # screenshots + live palette/type extraction + moodboard.png
+chitra snap <url> -o assets/ui.png             # capture a clean high-DPI product screenshot
+chitra fetch <url> -o assets/hero.png          # download & normalize imagery with SHA-256 provenance
+chitra decompose ref.mp4 -o style-dna.json     # dissect a reference video into cuts, palette & evidence
+chitra bed / chitra sfx-kit / chitra analyze-audio  # license-free audio beds, SFX & beat detection
+```
+
+### 3. Direction, brand & footage editing
+```bash
+chitra intake intake.json -o intake.lock.json  # lock brief, sources, preferences & anti-references
+chitra brand-lock brand.json -o brand.lock.json # lock reusable brand palette, rules & local fonts
+chitra direction-probes ... / chitra board ... # prove visual stills before paying to animate
+chitra transcript-lock / edit-render / edit-evidence # word-addressed footage editing
+```
+
+### 4. Gate, render, critique & ship
+```bash
+chitra validate score.json                     # instant schema + static taste gates
+chitra check score.json                        # + rendered-frame pixel gates (contrast, overlap, safe zones)
+chitra frame score.json -t 1800 -o peek.png    # single-frame preview in seconds
+chitra evidence score.json -o out/evidence     # contact sheet + hero frames + cut strips for critique
+chitra render score.json -o out/draft.mp4 -q draft  # fast half-res preview (dirty scenes only)
+chitra release intake.lock.json direction.json storyboard.json score.json \
+  -o out/final.mp4 -e out/evidence -r out/release.json
+chitra verify-release out/release.json         # cryptographically verify inputs, assets, video & evidence
+```
+
+---
+
+## Repository map
+
+- [`AGENTS.md`](AGENTS.md) — Universal agent entry point (Claude Code, Cursor, Codex, Gemini CLI, Antigravity)
+- [`skills/`](skills/) — Canonical agent skills (`create-video`, `critique-video`, `video-workflows`)
+- [`core/`](core/) — TypeScript deterministic engine, Motion IR compiler, gates, renderer, and CLI
+- [`examples/`](examples/) — Working examples (`launch-film`, `social-short`, `intake`, `brand-system`)
+- [`docs/`](docs/) — [Motion language](docs/motion/motion-language.md), [Craft model](docs/creative/craft-model.md), [Reference compendium](docs/research/reference-compendium.md), [ADRs](docs/decisions/README.md), and [Roadmap](docs/roadmap/roadmap.md)
+- [`benchmarks/`](benchmarks/) — Executable determinism, gate, calibration, and release-integrity benchmarks
+
+## Contributing
+
+Contributors start at [`CLAUDE.md`](CLAUDE.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). Run the shared acceptance contract locally with:
 
 ```bash
-chitra init . --style night --register brand-film --title "Launch"  # never start from blank
-chitra validate score.json      # schema + static taste gates (instant)
-chitra check score.json         # + rendered-frame gates: contrast, safe zones, overlap, blanks
-chitra frame score.json -t 1800 -o peek.png    # one-frame preview in seconds
-chitra render score.json -o out.mp4 -q high     # full frame-gated; refuses P1 findings
-chitra evidence score.json -o evidence/         # contact sheet + hero frames + cut strips
+node scripts/verify.mjs --quick   # fast loop: build, unit tests, repo checks, skill integrity
+node scripts/verify.mjs           # full verification: + probe, benchmarks, package dry-run
 ```
 
-Housekeeping: frame caches make re-renders instant; `chitra clean` clears one project, `chitra clean --global` reclaims every cache on the machine (they rebuild on demand).
-
-Beyond the basics: `chitra fetch`/`snap` (pull real images/screenshots), `chitra analyze-audio` + `at.onBeat` (motion scored to a track), `chitra bed`/`sfx-kit` (license-free audio), plus `image`/`video`/`figure`/`particles`/`scene3d` elements — real 3D, dot-matrix motifs, and sandboxed UI mockups. See [AGENTS.md](AGENTS.md).
-
-## Why it's different
-
-Every other tool solves *rendering*. Chitra also solves **taste and trust**:
-
-- **Motion IR, not raw code** — a two-tier schema (directorial intent + executable score): diffable, patchable, and impossible to fill with the usual AI-slop patterns. (ADR-0003)
-- **A quality engine that watches its own render** — 40+ deterministic gates (reading time, contrast on real pixels, safe zones, hero hierarchy, dead-air, slop signatures, beat alignment) plus evidence sheets for a bounded critique loop. Findings map to exact IR paths for surgical fixes. (ADR-0004)
-- **Determinism as a feature** — same score, byte-identical frames on the same machine (sha256-verified), including real 3D via SwiftShader. Nobody else promises this. (ADR-0002)
-- **Encoded design judgment** — a [motion language](docs/motion/motion-language.md) and [creative constitution](docs/creative/creative-constitution.md) with rules enforced in code, not just prose.
-
-## Status — honest
-
-**v0.2.1.** The closed loop works and is measured: deterministic render → gates (**10/10** on the [seeded-defect benchmark](benchmarks/seeded-defects/results.md)) → evidence → critique → revision. Capabilities shipped: images, video-in-scene, sandboxed UI figures, cursor/type choreography, particle fields, real 3D, beat-scored audio.
-
-**Not yet:** the aesthetic critic is not independently validated (small labelled set); no cross-machine golden-frame CI; no live preview UI; no distributed rendering. We publish what's proven and what isn't in the [roadmap](docs/roadmap/roadmap.md) and [known issues](docs/roadmap/known-issues.md). If a claim isn't measured, it says so.
-
-## For contributors / the curious
-
-The repo is its own memory — all context lives in version-controlled markdown. Start at [CLAUDE.md](CLAUDE.md) → [VISION.md](VISION.md) → [docs/decisions/](docs/decisions/) (ADRs) → [docs/roadmap/](docs/roadmap/). MIT licensed.
+MIT licensed.

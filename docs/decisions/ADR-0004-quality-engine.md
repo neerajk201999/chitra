@@ -6,6 +6,13 @@
 
 This is Chitra's defining subsystem and primary moat. HyperFrames constrains generation with 372K words of prose but *nothing ever watches its rendered video*. Impeccable proves hybrid critique works for static UI but has no concept of time. Code2Video (ICML 2026) demonstrates VLM render-critique loops gain +40-50% on quality metrics. video-use proves the loop must be *bounded* and evidence-based.
 
+> **Current-source correction (2026-07-18):** HyperFrames now ships a structured
+> plan→sketch→build→final-preview human review loop plus compare/grade tooling.
+> The original sentence records the 2026-07-14 source state and must not be used
+> as a current competitive claim. Chitra's remaining hypothesis is calibrated,
+> evidence-bound semantic critique and accepted-revision outcomes—not the mere
+> existence of review.
+
 ## Decision
 
 Quality is enforced in three layers, ordered cheap → expensive, each with a distinct failure vocabulary:
@@ -27,7 +34,7 @@ Isolated critic sub-agents (Impeccable's anchoring rule: deterministic findings 
 - Findings: severity-tagged (P0–P3), citing IR paths + timecodes, each mapped to a fix action. Scored against honest rubrics with anti-inflation calibration ("most real videos score 20–32/40").
 
 ### The loop
-`render → gates → critics → editor patches IR spans → dirty scenes re-render → re-critique`, **hard-capped at 3 revision passes** (video-use's lesson), then escalate remaining findings to the human with the evidence sheets. Release gate: zero P0/P1 findings + all deterministic gates green.
+`render → gates → critics → editor patches IR spans → dirty scenes re-render → re-critique`, **hard-capped at 3 revision passes** (video-use's lesson), then escalate remaining findings to the human with the evidence sheets. ADR-0041 supersedes the severity-only release sentence: priority orders work; only hard defects veto delivery, while style flags remain visible.
 
 ## Consequences
 

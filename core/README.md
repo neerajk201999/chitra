@@ -1,16 +1,25 @@
-# @neeraj201999/chitra
+# chitra-video
 
-The deterministic core of [Chitra](https://github.com/neerajk201999/chitra) — the AI-native OS for cinematic video creation. Validate, gate, render, and generate critic evidence for Motion IR scores. No LLM calls inside; your coding agent does the reasoning, this package does the pixels.
+The deterministic core of **[Chitra](https://github.com/neerajk201999/chitra)** — the AI-native creative harness for cinematic motion-design video.
 
-Requires Node 22.12+ and ffmpeg on PATH. The bundled Chrome downloads on first install (via puppeteer).
+Chitra pairs your coding agent's reasoning with grounded visual research (`chitra inspire`), real asset & reference dissection (`chitra decompose`, `chitra snap`, `chitra fetch`), typed Motion IR contracts, deterministic headless rendering, 40+ quality gates, isolated visual critique, and verified releases. No API keys. No hosted service.
+
+Requirements: **Node 22.12+**, **FFmpeg** on `PATH`, and an installed Chromium-family browser (Chrome, Chromium, or Edge).
+
+## Quick start
 
 ```bash
-npm i -g @neeraj201999/chitra
-chitra init --style night --title "My film"   # gate-passing starter score
-chitra check score.json                        # schema + static + rendered-frame gates
-chitra frame score.json -t 1800 -o peek.png    # one-frame preview
-chitra render score.json -o out.mp4 -q high    # deterministic; refuses P1 findings
-chitra evidence score.json -o evidence/        # contact sheet + hero frames + cut strips
+# Install the CLI, matching agent skills, and verify your environment
+npx --yes chitra-video@next setup
+chitra doctor
+
+# Research visual references -> direct -> render -> verify
+chitra inspire https://linear.app https://stripe.com -o research/inspiration
+chitra init --style night --register brand-film --title "My Film"
+chitra check score.json
+chitra render score.json -o out/preview.mp4 -q draft
 ```
 
-Agent skills, the motion language, examples, and all documentation live in the [main repository](https://github.com/neerajk201999/chitra). MIT.
+To target a single agent explicitly: `chitra setup --agent cursor` (or `claude-code`, `codex`, `gemini-cli`).
+
+Full documentation, agent skills, motion language, examples, and benchmarks live at **[github.com/neerajk201999/chitra](https://github.com/neerajk201999/chitra)**. MIT licensed.

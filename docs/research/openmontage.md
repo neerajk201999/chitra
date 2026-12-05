@@ -1,6 +1,17 @@
 # OpenMontage — Competitive/Idea-Mining Analysis for Chitra
 
-Repo analyzed: `/private/tmp/claude-501/-Users-macbook-Documents-Neeraj-s-Projects-Chitra/1302c09e-b491-430e-abd8-a3ab5beda127/scratchpad/repos/OpenMontage` (AGPLv3, ~2,010 files, Python tools + Node/Remotion renderer + ~400 markdown skills).
+Repo analyzed: [calesthio/OpenMontage](https://github.com/calesthio/OpenMontage)
+(AGPLv3, ~2,010 files, Python tools + Node/Remotion renderer + ~400 markdown
+skills at the inspected revision).
+
+Upstream was re-inspected on 2026-07-16. Its strongest creative-intelligence
+artifacts remain the three-dial taste profile, cinematic edit-director craft,
+voice-performance direction, locked runtime/composition decisions, and
+append-only decision logs. These are valuable editorial priors, but most remain
+prompt-governed and the taste profile is too low-dimensional for Chitra's target.
+ADR-0029 therefore keeps fourteen evidence-bound domains and no composite taste
+score; provider/library breadth will be added only when a benchmark residual
+shows it improves watched output.
 
 ## 1. What it is, end-to-end
 

@@ -4,19 +4,26 @@ Measures whether the VLM critic (`skills/critique-video`) catches defects the de
 
 ## Protocol
 
-1. `node benchmarks/critic-calibration/build.mjs` — regenerates the **12 cases** (brand-film, product-demo, and social-short; two clean controls) and their evidence. Each case passes deterministic gates by construction; the builder fails loudly if a P1 leaks in.
-2. For each case in `cases/<name>/`, run a **fresh, isolated** critic session following `skills/critique-video/SKILL.md` on `evidence/` (+ `direction.json` where present). The critic must not see `labels.json`, other cases' results, or this README's case descriptions.
-3. Have the critic write machine-readable output per case: `runs/run-NNN/<case>.json` with `{"verdict": "ship|revise|redirect", "findings": [{"dimension", "severity", "note", "path"}]}`.
-4. Score mechanically: `node benchmarks/critic-calibration/score-run.mjs runs/run-NNN` — prints verdict accuracy, mustFind recall (dimension+severity matched; gists listed for human adjudication), and control violations; writes `summary.md` into the run dir. Record the critic model/version and date there.
+1. `node benchmarks/critic-calibration/build.mjs` — regenerates the 4 cases and their evidence (each case passes deterministic gates by construction; the builder fails loudly if a P1 leaks in).
+2. For each case in `cases/<name>/`, run a **fresh, isolated** critic session following `skills/critique-video/SKILL.md` on the render/evidence (+ Direction/Storyboard where present). The critic must not see either labels file, other cases' results, or this README's case descriptions. Save a Creative Review 0.1 JSON and validate it with `chitra review-validate`.
+3. Score each report against the matching hidden case in `labels-v2.json` using `chitra review-score labels-v2.json <review.json> --case <case-id>`. Principle IDs, severity, verdict, maximum severity, and finding budget are deterministic. Record the critic model/version and date in `runs/run-NNN.md`.
+
+`labels.json` is the legacy semantic-gist contract retained for run-001 history;
+new runs use `labels-v2.json`.
 
 ## Interpreting runs
 
 - **mustFind hits < 4/4** → the rubric under-detects; sharpen the relevant dimension in the skill and re-run.
 - **False positives on the control** → the rubric over-triggers; recalibrate ("most competent videos deserve revise with 2–6 findings" may need tightening).
+- Finding-budget or severity-budget failure catches critic spam/over-triggering.
 - Improvements to the skill must cite run numbers — rubric changes without measurement are vibes.
 
 ## Known limitations (be honest when quoting numbers)
 
-- 12 cases across three registers (expanded 2026-07-17) is a usable harness but still shy of the ~20-case bar for publishing agreement stats.
+- 4 cases is a smoke test, not a benchmark. Grow toward ~20 cases across registers before publishing agreement stats.
 - Labels are **author-labeled** (the case designer wrote the ground truth). Independent human labels are required before any public claim about critic reliability.
-- Static evidence (contact sheets) cannot expose easing *feel*; motion-judgment calibration needs frame-pair or clip evidence (M2 remainder).
+- Static evidence cannot expose easing *feel* or sound craft; new cases need motion clips and audio evidence.
+
+This four-case author-labelled set remains a regression smoke test. New human
+work belongs in the [independent calibration protocol](../independent-calibration/README.md),
+not in `labels-v2.json`.

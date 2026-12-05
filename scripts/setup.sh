@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Chitra one-command bootstrap: verify toolchain, build the core, link the CLI,
-# and confirm the environment. Safe to re-run.
+# Chitra one-command source bootstrap: verify toolchain, build the core,
+# link the CLI, compile skills, and run `chitra doctor`. Safe to re-run.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -13,26 +13,25 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-if [ "$NODE_MAJOR" -lt 22 ]; then
+NODE_MINOR="$(node -p 'process.versions.node.split(".")[1]')"
+if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 12 ]; }; then
   echo "✖ Node $(node -v) is too old. Chitra needs Node 22.12+." >&2
   exit 1
 fi
 echo "✓ node $(node -v)"
 
-# 2. ffmpeg (hard dependency — render + audio + media)
-if ! command -v ffmpeg >/dev/null 2>&1; then
-  echo "✖ ffmpeg not found on PATH. Install it (macOS: 'brew install ffmpeg', Debian/Ubuntu: 'sudo apt install ffmpeg') and re-run." >&2
-  exit 1
-fi
-echo "✓ ffmpeg present"
-
-# 3. Build the core (installs deps incl. the vendored Chrome for rendering)
-echo "→ installing dependencies + building (first run downloads Chrome, ~1-3 min)…"
+# 2. Build the core
+echo "→ installing dependencies + building core…"
 cd "$ROOT/core"
-npm install --no-audit --no-fund
-npx tsc
+npm ci --no-audit --no-fund
+npm run build
+
+# 3. Compile agent skill artifacts
+cd "$ROOT"
+node scripts/build-skills.mjs
 
 # 4. Link the `chitra` command globally (best-effort; falls back to node path)
+cd "$ROOT/core"
 if npm link >/dev/null 2>&1; then
   echo "✓ 'chitra' command linked globally"
   CHITRA="chitra"
@@ -41,17 +40,18 @@ else
   CHITRA="node $ROOT/core/dist/cli/index.js"
 fi
 
-# 5. Probe the environment
-echo "→ probing environment…"
-$CHITRA probe || true
+# 5. Run full environment doctor
+echo "→ running chitra doctor…"
+$CHITRA doctor || true
 
 cat <<EOF
 
-✓ Chitra is ready.
+✓ Chitra source build complete.
   Next:
     mkdir my-film && cd my-film
-    $CHITRA init . --style night --title "My film"
+    $CHITRA init --style night --title "My film"
+    $CHITRA check score.json
     $CHITRA render score.json -o out.mp4 -q draft
 
-  Agents: read AGENTS.md for the full create → gate → critique loop.
+  Agents: read AGENTS.md (or skills/create-video/SKILL.md) for the full taste-driven workflow.
 EOF

@@ -6,50 +6,27 @@ Every director/planner/critic agent reads this **before** generating. It is tast
 made explicit — and, wherever a principle can be measured, it becomes a gate
 (rule IDs prefixed `CC-`, promoted to deterministic checks as proxies are found).
 
+Use [craft-model.md](craft-model.md) for the multidisciplinary review vocabulary,
+frame-level motion and edit reasoning, evidence requirements, flexibility model,
+and machine-readable `CR-*` principle mapping introduced by ADR-0029. This
+constitution sets creative posture; the craft model defines how work is judged.
+
 This is a living document. When an accepted revision teaches us something the
 constitution didn't know, we amend it here (ADR-0012 Style Memory) so future
 sessions inherit the taste instead of relearning it.
 
-> **The one test above all (CC-CORE-1):** every element, every beat, every cut
+> **The contextual test above all (CC-CORE-1):** every element, every beat, every cut
 > must answer *why does this exist, why now, why this movement?* If the honest
-> answer is "it looked nice" or "to fill time," it is slop. Cut it.
-
-## 0. Concept philosophy (CC-CONC) — *before everything else*
-
-> Amended 2026-07-17 after an owner rejection: a gate-green film was still
-> "very normal." Mechanics-legal is the floor, not the film. (ADR-0013)
-
-- **CC-CONC-1 — No film without a conceit.** One sentence naming the visual or
-  motion mechanic that carries the film and belongs to *this* brief. "Dark and
-  premium" is a treatment; "the film critiques itself on screen" is a conceit.
-  Declared in the Direction (`conceit`); no conceit, no score.
-- **CC-CONC-2 — Divergence before convergence.** Generate ≥3 genuinely different
-  conceits and kill adversarially. The first idea is the training-data mode —
-  presumed slop; it must beat alternatives, never win by default.
-- **CC-CONC-3 — The guessability kill.** If a competent stranger could predict
-  the treatment from the category alone, kill it before scoring. (The critique
-  loop's two-altitude test, moved to generation time.)
-- **CC-CONC-4 — The no-words test.** Mute all copy: the film must still
-  communicate its change or feeling through image and motion alone. Words
-  sharpen a film that already speaks; they must never be the film.
-- **CC-CONC-6 — Irony doesn't survive first contact.** *(Amended 2026-07-18
-  after a second owner rejection.)* A conceit built on showing badness on
-  purpose (parody, before/after, "the film critiques itself") fails with any
-  viewer who lacks the director's commentary: they just see the badness. The
-  frame a viewer screenshots must be a frame you'd defend with no caption. If
-  the conceit needs to be explained to land, it is a P1 concept failure —
-  self-reference and deliberate slop are refused as opening material.
-- **CC-CONC-5 — Defaults are earned.** House styles, glow fields, fade-ups,
-  centered display type are fallback *vocabulary in service of a conceit* —
-  never the concept. A scene fully described by "house style + glow + fade-up +
-  centered type" needs a conceit-tied reason or a re-score. Our own defaults are
-  a slop attractor the moment they answer an open brief by themselves.
+> answer is only "it looked nice" or "to fill time," reconsider it. Deliberate
+> ornament, maximalism, ambiguity, interruption, and sensory pleasure can be the
+> reason when they serve the locked brief.
 
 ## 1. Narrative philosophy (CC-NARR)
 
-- **CC-NARR-1 — One idea per film.** A launch film sells a single feeling, not a
-  feature list. Name it in the brief; every shot serves it. Apple's iPhone film
-  is "inevitability," not "specs."
+- **CC-NARR-1 — One governing relationship by default.** A focused launch film
+  usually benefits from a single proposition or emotional relationship, while
+  a montage, anthology, or maximalist piece may deliberately carry several.
+  Name the organizing logic so multiplicity is authored rather than accidental.
 - **CC-NARR-2 — Tension before resolution.** Establish a gap (problem, question,
   absence) before the product resolves it. No tension = an ad, not a film.
 - **CC-NARR-3 — Product as protagonist, not exhibit.** The product *does*
@@ -105,8 +82,10 @@ sessions inherit the taste instead of relearning it.
 
 ## 6. Composition & hierarchy philosophy (CC-COMP)
 
-- **CC-COMP-1 — One hero per frame.** Everything else supports (enforced:
-  MO-CHOR-2). If two things fight for the eye, the frame has failed.
+- **CC-COMP-1 — Attention is authored.** One hero is a useful default, not a
+  release law. Ensembles, split attention, simultaneity, and deliberate
+  competition are valid when the intended viewing path is explainable.
+  MO-CHOR-2 is therefore an audited style flag, not a veto.
 - **CC-COMP-2 — Alignment is invisible quality.** Elements share edges and a grid.
   Misalignment is the fastest tell of AI slop.
 - **CC-COMP-3 — Density signals register.** Sparse = luxury; dense = utility/data.
@@ -121,22 +100,62 @@ sessions inherit the taste instead of relearning it.
 - **CC-BRAND-2 — Consistency across a body of work.** Style Memory keeps a brand's
   choices stable across films (ADR-0012). The second video for a client looks
   like the first on purpose.
+- **CC-BRAND-3 — Brand evidence is named and locked.** A Brand System cites only
+  Intake sources explicitly assigned the brand role; a logo, font, or guideline
+  cannot enter as unattributed “inspiration.” The Score binds the exact locked
+  Brand digest. *(schema + conformance, ADR-0040)*
+- **CC-BRAND-4 — Brand rules survive verbatim before interpretation.** Each
+  locked rule exists as the same Intake constraint, and must-level rules reach
+  Direction by ID. Structural survival is not proof of beautiful expression.
+  *(conformance, ADR-0040)*
+- **CC-BRAND-5 — Palette roles reach executable Style.** Background, surface,
+  primary, accent, text, dim text, and on-media values match the locked Brand
+  System exactly; the agent cannot quietly substitute a house palette.
+  *(conformance, ADR-0040)*
+- **CC-BRAND-6 — Typography reaches pixels without substitution.** Families,
+  weights, tracking, local font paths, and source provenance match the locked
+  Brand System. Final optical quality still requires full-resolution review.
+  *(schema + compiler + conformance, ADR-0040)*
 
 ## 8. How this becomes measurable (the path from taste to gate)
 
-> The full concept-by-concept formalization (definition → proxies → subjective
-> remainder → evaluation) lives in [creative-systems.md](creative-systems.md).
+- **CC-PROD-1 — Capability claims are literal.** Direction support states must
+  match the versioned capability registry. An unsupported must-have cannot pass
+  Direction; a lower-priority unsupported requirement remains an explicit
+  finding and is never described as delivered. *(schema + creative conformance)*
+- **CC-PROD-2 — Asset-assisted means the asset reaches pixels.** A required
+  asset-assisted capability names a project-local path, and the Score must
+  actually render that path. A nearby native primitive is not a substitute.
+  *(schema + creative conformance)*
+- **CC-PROD-3 — Direction earns animation.** When a brief delegates a material
+  concept choice, two to four genuinely different Directions are tested through
+  comparable identity-free still probes before one advances. Exact approved
+  Directions and reconstruction jobs may skip with an explicit reason. Pixel
+  difference detects duplicates; it never chooses taste. *(ADR-0036 receipt)*
+
+- **CC-FRAME-1 — The approved frame resolves to visible subjects.** A scene's
+  optional Frame System contract names its focal target and intended
+  reading-order targets; each must exist and paint visible pixels at the
+  representative rendered frame. Sequence quality remains review metadata
+  rather than inferred from coordinates. *(hard; rendered paint + geometry —
+  ADR-0045)*
+- **CC-FRAME-2 — Authored alignments survive pixels.** Alignment is neither a
+  demand for symmetry nor a universal grid. When the Frame Designer explicitly
+  declares a shared edge/axis, browser geometry must remain inside its stated
+  tolerance. *(hard; rendered geometry — ADR-0045)*
+- **CC-FRAME-3 — Authored spacing survives pixels.** A declared ordered
+  horizontal/vertical gap must remain inside its stated range. Undeclared
+  overlaps, asymmetry, density, and optical balance remain contextual review
+  rather than fake universal math. *(hard; rendered geometry — ADR-0045)*
 
 Each principle above is a hypothesis about quality. The Chitra method: state it,
 find a deterministic or VLM-scored proxy, calibrate against labelled examples,
-then promote it to a `CC-*` gate in the Creative QA layer (M4).
-
-**Promoted to enforced gates so far:**
-- **CC-RHY-4** (rushed close) — the final scene must be ≥12% of runtime, else a P3 "the close is rushed." *First measurable promotion from this constitution (2026-07-16).*
-- **CC-COMP-1** (one hero per frame) — enforced as MO-CHOR-2.
-- **CC-NARR-4 / CC-NARR-2** (wordmark lands last; tension precedes resolution) — enforced against a Direction via the CC-CONF-\* conformance gates (ADR-0012) when a Direction is supplied.
-
-**Still prose (tractable, not yet promoted):** CC-TYPE-2 (distinct display-treatment count), CC-RHY-1/2 (silence-before-reveal, accelerate-then-rest), CC-COMP-2 (alignment). What cannot yet be measured is scored by the calibrated critic and tracked honestly — never asserted as passing without evidence. The bar for promotion is a gate + a labelled ChitraBench case, never a prose assertion.
+then promote it to a `CC-*` gate in the Creative QA layer (M4). Examples already
+tractable: CC-NARR-4 (wordmark scene index vs total), CC-RHY-4 (time budget of the
+final beat), CC-TYPE-2 (count of distinct display treatments), CC-COMP-1 (already
+MO-CHOR-2), CC-NARR-2 (a "tension" beat must precede the "resolution" beat in the
+storyboard). What cannot yet be measured is scored by the calibrated critic and
+tracked honestly — never asserted as passing without evidence.
 
 ## 9. What this constitution refuses
 

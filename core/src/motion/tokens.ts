@@ -63,10 +63,7 @@ export const CHOREOGRAPHY = {
 // ── Typography (MO-TYPE) ───────────────────────────────────────────────────
 export const TYPOGRAPHY = {
   minTextPx1080: { "brand-film": 24, "product-demo": 24, "social-short": 48 },
-  minFigureTextPx1080: 12, // MO-FIG-1 advisory floor — diegetic UI text in mockups
-  hardFigureTextPx1080: 8, // MO-FIG-1 hard floor — illegible after video encoding
-  minContrast: 4.5, // WCAG AA body copy, held per frame (MO-TYPE-2)
-  minUiContrast: 3.0, // WCAG AA large-text / UI-component tier (buttons, figure labels, display)
+  minContrast: 4.5, // WCAG AA, held per frame (MO-TYPE-2)
   readingWpm: 200, // MO-EDIT-1
   readingSafety: 1.4, // MO-EDIT-1
   sceneEntryGraceMs: 300, // MO-EDIT-1
@@ -104,6 +101,11 @@ export const PRESETS = {
   "particle-shimmer": { defaultEasing: "move-through", defaultDuration: "cinematic", kind: "ambient" }, // looping per-dot twinkle
   "particle-form": { defaultEasing: "spring-standard", defaultDuration: "dramatic", kind: "enter" }, // radial assemble
   "particle-morph": { defaultEasing: "move-through", defaultDuration: "cinematic", kind: "feature" }, // formation → formation
+  // ADR-0013: exact frame-addressed transform/compositing track. Duration is
+  // derived from its final frame; defaultDuration is only a schema fallback.
+  "keyframe-track": { defaultEasing: "move-through", defaultDuration: "standard", kind: "feature" },
+  // ADR-0028: exact frame-addressed state inside a curated scene3d subject.
+  "three-keyframe-track": { defaultEasing: "move-through", defaultDuration: "standard", kind: "feature" },
   "hide": { defaultEasing: "linear", defaultDuration: "standard", kind: "exit" }, // instant state declaration (match-cut continuity)
   "fade-out": { defaultEasing: "exit-swift", defaultDuration: "standard", kind: "exit" },
   "fade-down-out": { defaultEasing: "exit-swift", defaultDuration: "standard", kind: "exit" },

@@ -7,9 +7,11 @@ alwaysApply: false
 
 This repository creates cinematic videos through a directed, gated, critiqued pipeline. Do not improvise a workflow; follow the canonical skill documents:
 
-- **create-video** — Direct and render a cinematic motion-design video from a brief using Chitra. Use when the user wants to create a video, launch film, product demo, promo, social clip, or any motion-design piece. Runs the full pipeline - direction, score, deterministic gates, render, evidence, critique loop.
+- **create-video** — READ THIS FIRST for Chitra video creation. Direct and release a motion-design film from a prompt or optional references, images, screenshots, links, assets, footage, audio, preferences, and anti-references. Routes through capability fit, intake, direction, storyboard, sparse visual proof, Score, preview, critique, and verified release without loading unrelated production instructions.
   → Follow `skills/create-video/SKILL.md` exactly.
 - **critique-video** — Run an isolated design critique over a rendered Chitra video's evidence (contact sheet, hero frames, cut strips). Use when asked to review, critique, or QA a video or its evidence directory. Produces severity-tagged findings mapped to Motion IR paths.
   → Follow `skills/critique-video/SKILL.md` exactly.
+- **video-workflows** — Choose and apply Chitra's register-specific production recipe for product launches, screen demos, and social shorts. Use alongside create-video when the user requests a product launch film, UI walkthrough, screen-recording edit, vertical social video, promo, or needs help selecting the right video format.
+  → Follow `skills/video-workflows/SKILL.md` exactly.
 
-Toolchain: `node core/dist/cli/index.js <init|validate|check|frame|render|evidence|clean|probe>` (build once: `cd core && npm install && npx tsc`; requires ffmpeg). The motion law is `docs/motion/motion-language.md` — cite rules by ID, never restate values. IR reference: `core/src/ir/schema.ts`. Never present a render whose `chitra check` is not green.
+Toolchain: `chitra <doctor|inspire|intake|decompose|compare|snap|fetch|conform|creative-check|validate|check|frame|render|evidence|release|verify-release|clean|probe>` (requires ffmpeg and an installed Chromium-family browser). Follow progressive references from the active skill; do not load the whole schema or repository. Never present a render whose `chitra check` is not green.

@@ -1,11 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { validateScore, type ScoreT } from "../src/ir/schema.js";
 import { compile, resolveSceneTimeline, totalDurationMs } from "../src/compile/index.js";
-import { runStaticGates, runConformance } from "../src/gates/index.js";
-import { sceneHash } from "../src/render/index.js";
+import {
+  RULE_POLICIES,
+  applyGatePolicies,
+  applyStyleAcceptances,
+  frameGateSampleTimes,
+  runFrameGates,
+  runStaticGates,
+  runConformance,
+  summarize,
+} from "../src/gates/index.js";
+import { pruneLegacyFrameCaches, renderInputFiles, renderStorageEstimate, sceneHash, type RenderSession } from "../src/render/index.js";
+import { browserCandidates } from "../src/browser/index.js";
+import { CAPABILITIES } from "../src/capabilities/index.js";
+import { validateBrandSystem } from "../src/brand/index.js";
+import { assertReleaseTargets } from "../src/release/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const flagship = JSON.parse(
@@ -40,6 +55,120 @@ describe("IR schema (Quality Engine layer 1)", () => {
     const s2 = structuredClone(flagship);
     s2.style.palette.bg = "black";
     expect(validateScore(s2).ok).toBe(false);
+  });
+  it("bounds scene3d textures and internal keyframes", () => {
+    const score = validFixture();
+    score.scenes[0].elements = [{
+      type: "scene3d", id: "product", role: "hero", primitive: "card",
+      frontTexture: "assets/front.png", baseColor: "surface", envTint: "accent",
+      metalness: 0.2, roughness: 0.3, spinDeg: 0, tiltDeg: 0, exposure: 1.2,
+      position: { anchor: "center" }, width: 70, height: 60,
+    }];
+    score.scenes[0].choreography = [{
+      id: "product-turn", target: "product", preset: "three-keyframe-track",
+      at: { after: "scene-start", offsetMs: 0 }, override: { reason: "exact authored studio turn is required" },
+      threeKeyframes: [
+        { frame: 0, mesh: { rotationDeg: { y: -20 } } },
+        { frame: 30, mesh: { rotationDeg: { y: 20 } }, camera: { fov: 32 }, exposure: 1.3 },
+      ],
+    }];
+    expect(validateScore(score).ok).toBe(true);
+    expect(runStaticGates(score).filter((finding) => finding.ruleId === "MO-3D-2")).toEqual([]);
+    const coin = structuredClone(score);
+    const product = coin.scenes[0].elements[0];
+    if (product.type === "scene3d") product.primitive = "coin";
+    expect(validateScore(coin).ok).toBe(false);
+    const grouped = structuredClone(score);
+    grouped.scenes[0].choreography[0].target = "product*";
+    expect(runStaticGates(grouped).some((finding) => finding.ruleId === "MO-3D-2" && finding.severity === "P1")).toBe(true);
+  });
+});
+
+describe("first-use runtime profile", () => {
+  it("prefers an explicit browser and makes draft storage materially smaller", () => {
+    expect(browserCandidates({ CHITRA_BROWSER_PATH: "/chosen/chrome" }, "darwin")[0]).toBe("/chosen/chrome");
+    const score = validFixture();
+    expect(renderStorageEstimate(score, "draft")).toBeLessThan(renderStorageEstimate(score, "standard") / 3);
+    const doubled = structuredClone(score);
+    doubled.meta.width *= 2;
+    doubled.meta.height *= 2;
+    expect(renderStorageEstimate(doubled, "draft")).toBe(renderStorageEstimate(score, "draft") * 4);
+  });
+  it("does not claim arbitrary product CGI or professional taste as native", () => {
+    expect(CAPABILITIES.find((item) => item.id === "arbitrary-3d")?.support).toBe("asset-assisted");
+    expect(CAPABILITIES.find((item) => item.id === "professional-taste")?.support).toBe("unsupported");
+    expect(CAPABILITIES.find((item) => item.id === "brand-system")?.support).toBe("native");
+  });
+  it("removes only pre-profile frame caches before disk preflight", () => {
+    const cache = mkdtempSync(path.join(os.tmpdir(), "chitra-legacy-cache-"));
+    try {
+      for (const name of ["0123456789abcdef", "fedcba9876543210", "draft-jpeg-12fps", "draft-jpeg-12fps-s50-v3", "full-png", "media"])
+        mkdirSync(path.join(cache, name));
+      writeFileSync(path.join(cache, "0123456789abcdef", "f000000.png"), "frame");
+      writeFileSync(path.join(cache, "fedcba9876543210", "keep.txt"), "not a Chitra frame cache");
+      expect(pruneLegacyFrameCaches(cache)).toBe(3);
+      expect(existsSync(path.join(cache, "0123456789abcdef"))).toBe(false);
+      for (const name of ["draft-jpeg-12fps", "draft-jpeg-12fps-s50-v3"])
+        expect(existsSync(path.join(cache, name))).toBe(false);
+      for (const name of ["fedcba9876543210", "full-png", "media"])
+        expect(existsSync(path.join(cache, name))).toBe(true);
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Brand System and custom typography", () => {
+  it("renders title and chart labels with the exact validated style faces", () => {
+    const score = validFixture();
+    score.style.fonts.display = "Space Grotesk";
+    score.style.displayWeight = 700;
+    score.style.textWeight = 600;
+    score.scenes[0].elements.push({
+      type: "text", id: "face-title", role: "support", textRole: "title", content: "Exact title",
+      color: "text", align: "left", position: { anchor: "center" },
+      compositing: { opacity: 1, blendMode: "normal", isolation: false, filters: [] },
+    });
+    score.scenes[0].elements.push({
+      type: "chart-bar", id: "face-chart", role: "support",
+      series: [{ label: "A", value: 1 }], highlight: 0, color: "accent",
+      position: { anchor: "center" }, width: 20, height: 20,
+      compositing: { opacity: 1, blendMode: "normal", isolation: false, filters: [] },
+    });
+    const html = compile(score).html;
+    expect(html).toMatch(/data-text-role="title"[^>]+font-family:'Space Grotesk';font-weight:700/);
+    expect(html).toMatch(/<text[^>]+font-family="Inter" font-weight="600"/);
+  });
+
+  it("rejects unavailable bundled Score font weights instead of synthesizing them", () => {
+    const score = validFixture();
+    score.style.fonts.display = "Space Grotesk";
+    score.style.displayWeight = 600;
+    const result = validateScore(score);
+    expect(result.ok).toBe(false);
+    if (!result.ok)
+      expect(result.issues.some((issue) => issue.message.includes("Space Grotesk does not include weight 600"))).toBe(true);
+  });
+
+  it("requires an exact declared weight for every custom Score font role", () => {
+    const score = validFixture();
+    score.style.fonts.display = "Acme Sans";
+    score.style.fontAssets = [{ family: "Acme Sans", src: "assets/acme.woff2", weight: score.style.displayWeight }];
+    expect(validateScore(score).ok).toBe(true);
+    score.style.fontAssets[0].weight = 400;
+    expect(validateScore(score).ok).toBe(false);
+  });
+
+  it("rejects Brand rules that cite evidence outside the locked source set", () => {
+    const brand = {
+      brandVersion: "0.1.0", tier: "brand-system", brandId: "acme", name: "Acme", styleName: "acme-motion",
+      sourceIds: ["brand-guide"],
+      palette: { bg: "#000000", surface: "#111111", primary: "#222222", accent: "#333333", text: "#ffffff", textDim: "#aaaaaa", onMedia: "#ffffff" },
+      typography: { display: { family: "Inter", weight: 500 }, text: { family: "Inter", weight: 400 }, mono: { family: "JetBrains Mono", weight: 400 }, trackingDisplay: -0.02 },
+      fontAssets: [],
+      rules: [{ id: "precise-motion", statement: "Use precise restrained motion", priority: "must", domain: "motion", sourceIds: ["unknown-guide"] }],
+    };
+    expect(validateBrandSystem(brand).ok).toBe(false);
   });
 });
 
@@ -110,6 +239,80 @@ describe("static gates (Quality Engine layer 2)", () => {
   });
 });
 
+describe("gate priority and release policy", () => {
+  it("does not let a P1 style opinion veto an intentional composition", () => {
+    const score = validFixture();
+    for (const element of score.scenes[1].elements) (element as { role?: string }).role = "hero";
+    const findings = applyGatePolicies(runStaticGates(score));
+    const hero = findings.find((finding) => finding.ruleId === "MO-CHOR-2");
+    expect(hero).toMatchObject({ severity: "P1", policy: "style-flag" });
+    expect(summarize(findings).releasable).toBe(true);
+  });
+
+  it("keeps structural corruption non-overridable", () => {
+    const score = validFixture();
+    score.scenes[0].choreography[0].target = "missing-target";
+    const findings = applyGatePolicies(runStaticGates(score));
+    const broken = findings.find((finding) => finding.ruleId === "IR-REF-2");
+    expect(broken).toMatchObject({ severity: "P1", policy: "hard-defect" });
+    expect(summarize(findings).releasable).toBe(false);
+    expect(() => applyStyleAcceptances(findings, [{
+      ruleId: "IR-REF-2", path: broken!.path, reason: "Intentional visual exception",
+    }])).toThrow(/hard defect cannot be accepted/);
+  });
+
+  it("promotes legibility only when the affected copy is explicitly required", () => {
+    const finding = {
+      ruleId: "MO-TYPE-2", severity: "P1" as const, path: "scenes[0].elements[0]",
+      message: "low contrast", subjectTexts: ["Required claim"],
+    };
+    expect(applyGatePolicies([finding])[0].policy).toBe("style-flag");
+    const required = applyGatePolicies([finding], {
+      intake: {
+        constraints: { mustInclude: ["Required claim"], legal: [], accessibility: [] },
+      } as never,
+    });
+    expect(required[0].policy).toBe("hard-defect");
+    expect(applyGatePolicies([{ ...finding, subjectTexts: ["claim"] }], {
+      intake: {
+        constraints: { mustInclude: ["Required claim"], legal: [], accessibility: [] },
+      } as never,
+    })[0].policy).toBe("style-flag");
+    expect(applyGatePolicies([{ ...finding, subjectTexts: ["Card: Required claim"] }], {
+      intake: {
+        constraints: { mustInclude: ["Required claim"], legal: [], accessibility: [] },
+      } as never,
+    })[0].policy).toBe("hard-defect");
+    const storyboard = {
+      shots: [{ id: "planned", typography: { onScreenCopy: ["Required claim"] } }],
+    } as never;
+    expect(applyGatePolicies([{ ...finding, sceneId: "decorative" }], { storyboard })[0].policy).toBe("style-flag");
+    expect(applyGatePolicies([{ ...finding, sceneId: "planned" }], { storyboard })[0].policy).toBe("hard-defect");
+  });
+
+  it("binds a style acceptance to the exact finding selector and reason", () => {
+    const finding = applyGatePolicies([{
+      ruleId: "MO-CHOR-2", severity: "P1", path: "scenes[0].elements", message: "ensemble composition",
+    }]);
+    const accepted = applyStyleAcceptances(finding, [{
+      ruleId: "MO-CHOR-2", path: "scenes[0].elements", reason: "Intentional ensemble hierarchy",
+    }]);
+    expect(accepted[0].accepted?.reason).toBe("Intentional ensemble hierarchy");
+    expect(() => applyStyleAcceptances(finding, [{
+      ruleId: "MO-CHOR-2", path: "scenes[1].elements", reason: "Wrong selector should fail",
+    }])).toThrow(/does not match/);
+  });
+
+  it("fails closed when an emitted rule has no registry entry", () => {
+    const source = readFileSync(path.join(here, "../src/gates/index.ts"), "utf8");
+    const emitted = [...source.matchAll(/ruleId:\s*"([^"]+)"/g)].map((match) => match[1]);
+    expect([...new Set(emitted)].sort()).toEqual(Object.keys(RULE_POLICIES).sort());
+    expect(() => applyGatePolicies([{
+      ruleId: "UNKNOWN-RULE", severity: "P3", path: "x", message: "unknown",
+    }])).toThrow(/registry is missing/);
+  });
+});
+
 describe("compiler determinism surface", () => {
   it("compiles to identical HTML for identical input", () => {
     const a = compile(validFixture()).html;
@@ -129,6 +332,32 @@ describe("compiler determinism surface", () => {
     expect(sceneHash(edited, 0)).toBe(sceneHash(base, 0));
     expect(sceneHash(edited, 5)).toBe(sceneHash(base, 5));
   });
+  it("front texture bytes invalidate scene hashes", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "chitra-three-hash-"));
+    try {
+      writeFileSync(path.join(dir, "front.png"), "first");
+      const score = validFixture();
+      score.scenes = [score.scenes[0]];
+      score.scenes[0].elements = [{
+        type: "scene3d", id: "product", role: "hero", primitive: "card", frontTexture: "front.png",
+        baseColor: "surface", envTint: "accent", metalness: 0.2, roughness: 0.3,
+        spinDeg: 0, tiltDeg: 0, exposure: 1.2, position: { anchor: "center" }, width: 70, height: 60,
+      }];
+      score.scenes[0].choreography = [];
+      const before = sceneHash(score, 0, dir);
+      writeFileSync(path.join(dir, "front.png"), "second-version");
+      expect(sceneHash(score, 0, dir)).not.toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("beat timing invalidates cached frames", () => {
+    const base = validFixture();
+    base.audio = { music: { src: "assets/bed.wav", gainDb: -6, firstBeatMs: 0, fadeOutMs: 800, beats: [100, 600] } };
+    const edited = structuredClone(base);
+    edited.audio!.music!.beats = [150, 650];
+    expect(sceneHash(edited, 0)).not.toBe(sceneHash(base, 0));
+  });
   it("total duration is the sum of scenes", () => {
     const s = validFixture();
     expect(totalDurationMs(s)).toBe(s.scenes.reduce((a, x) => a + x.durationMs, 0));
@@ -142,6 +371,91 @@ describe("compiler determinism surface", () => {
     const runtime = html.split("<script>").pop()!;
     expect(runtime).not.toContain("Date.now");
     expect(runtime).not.toContain("Math.random");
+    expect(runtime).toContain("clip.match(/^inset\\(([^)]*)\\)/i)");
+  });
+});
+
+describe("ADR-0027 temporal frame gates", () => {
+  it("samples choreography neighborhoods and catches a transient overlap missed by three scene instants", async () => {
+    const score = validFixture();
+    score.meta.width = 320;
+    score.meta.height = 320;
+    const scene = score.scenes[0];
+    scene.durationMs = 1200;
+    scene.transitionOut = { type: "cut", duration: "standard" };
+    scene.choreography = [{ id: "brief-move", target: scene.elements[0].id, preset: "slide-in", direction: "left", duration: "quick", at: { after: "scene-start", offsetMs: 100 } }];
+    score.scenes = [scene];
+    const times = frameGateSampleTimes(score);
+    expect(Math.max(...times.slice(1).map((time, index) => time - times[index]))).toBeLessThanOrEqual(250);
+    expect(times.some((time) => time >= 100 && time <= 300)).toBe(true);
+
+    const frame = await sharp({ create: { width: 320, height: 320, channels: 3, background: "#050607" } })
+      .composite([{ input: Buffer.from('<svg width="80" height="80"><rect width="80" height="80" fill="#ffffff"/></svg>'), left: 120, top: 120 }])
+      .png().toBuffer();
+    const session = {
+      compiled: { html: "", durationMs: 1200, fps: 30, width: 320, height: 320, sceneBoundsMs: [{ id: scene.id, startMs: 0, endMs: 1200 }] },
+      textRegions: async (time: number) => [
+        { sel: "#a", scene: scene.id, visible: true, overMedia: false, color: "#ffffff", fontSizePx: 24, x: 60, y: 120, w: 90, h: 30, text: "First" },
+        { sel: "#b", scene: scene.id, visible: true, overMedia: false, color: "#ffffff", fontSizePx: 24, x: time >= 100 && time <= 300 ? 100 : 180, y: 120, w: 90, h: 30, text: "Second" },
+      ],
+      seekAndCapture: async () => frame,
+    } as unknown as RenderSession;
+    const findings = await runFrameGates(score, session);
+    expect(findings.some((finding) => finding.ruleId === "QE-OVERLAP-1" && finding.timecodeMs! <= 300)).toBe(true);
+  });
+
+  it("checks over-media contrast at the bounded interval samples", async () => {
+    const score = validFixture();
+    score.meta.width = 320;
+    score.meta.height = 320;
+    const scene = score.scenes[0];
+    scene.durationMs = 1200;
+    scene.transitionOut = { type: "cut", duration: "standard" };
+    score.scenes = [scene];
+    const frame = (background: string, accent: string) => sharp({ create: { width: 320, height: 320, channels: 3, background } })
+      .composite([{ input: Buffer.from(`<svg width="20" height="20"><rect width="20" height="20" fill="${accent}"/></svg>`), left: 10, top: 10 }])
+      .png().toBuffer();
+    const dark = await frame("#000000", "#333333");
+    const bright = await frame("#ffffff", "#dddddd");
+    const session = {
+      compiled: { html: "", durationMs: 1200, fps: 30, width: 320, height: 320, sceneBoundsMs: [{ id: scene.id, startMs: 0, endMs: 1200 }] },
+      textRegions: async () => [{ sel: "#media-copy", scene: scene.id, visible: true, overMedia: true, color: "#ffffff", fontSizePx: 24, x: 100, y: 120, w: 120, h: 30, text: "Signal" }],
+      contrastCapture: async (time: number) => Math.abs(time - 700) < 1 ? bright : dark,
+      seekAndCapture: async () => dark,
+    } as unknown as RenderSession;
+    const findings = await runFrameGates(score, session);
+    expect(findings.some((finding) => finding.ruleId === "MO-TYPE-2" && finding.timecodeMs === 700)).toBe(true);
+  });
+});
+
+describe("ADR-0027 release target safety", () => {
+  it("refuses output paths that can overwrite creative or render inputs", () => {
+    const project = mkdtempSync(path.join(os.tmpdir(), "chitra-release-targets-"));
+    try {
+      mkdirSync(path.join(project, "assets"));
+      const asset = path.join(project, "assets/shot.png");
+      writeFileSync(asset, "asset");
+      const score = validFixture();
+      score.scenes[0].elements.push({
+        type: "image", id: "shot", role: "support", src: "assets/shot.png", fit: "cover",
+        position: { anchor: "center", x: 50, y: 50 }, width: 20, height: 20, radius: 0, scrim: 0,
+      });
+      const artifacts = { intake: path.join(project, "intake.json"), direction: path.join(project, "direction.json"), storyboard: path.join(project, "storyboard.json"), score: path.join(project, "score.json") };
+      for (const file of Object.values(artifacts)) writeFileSync(file, "{}");
+      const brand = path.join(project, "brand.lock.json"); writeFileSync(brand, "{}");
+      const safe = { out: path.join(project, "out/final.mp4"), evidence: path.join(project, "out/evidence"), receipt: path.join(project, "out/release.json") };
+      expect(() => assertReleaseTargets(artifacts, score, project, safe)).not.toThrow();
+      expect(() => assertReleaseTargets(artifacts, score, project, { ...safe, out: artifacts.score })).toThrow(/overwrite an input/);
+      expect(() => assertReleaseTargets(artifacts, score, project, { ...safe, out: asset })).toThrow(/overwrite an input/);
+      expect(() => assertReleaseTargets({ ...artifacts, brand }, score, project, { ...safe, out: brand })).toThrow(/overwrite an input/);
+      expect(() => assertReleaseTargets(artifacts, score, project, { ...safe, evidence: project })).toThrow(/contains an input/);
+      expect(() => assertReleaseTargets(artifacts, score, project, { ...safe, out: path.join(safe.evidence, "final.mp4") })).toThrow(/not nested/);
+      expect(() => assertReleaseTargets(artifacts, score, project, { ...safe, receipt: path.join(safe.evidence, "release.json") })).toThrow(/not nested/);
+      expect(() => assertReleaseTargets(artifacts, score, project, { ...safe, evidence: path.join(safe.out, "evidence") })).toThrow(/not nested/);
+      expect(() => assertReleaseTargets(artifacts, score, project, { ...safe, receipt: path.join(safe.out, "release.json") })).toThrow(/not nested/);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 });
 
@@ -161,6 +475,10 @@ describe("media assets (ADR-0006)", () => {
     s.scenes[0].elements.push({ type: "image", id: "x", src: "https://example.com/a.png" });
     expect(validateScore(s).ok).toBe(false);
     s.scenes[0].elements[s.scenes[0].elements.length - 1].src = "/etc/a.png";
+    expect(validateScore(s).ok).toBe(false);
+    s.scenes[0].elements[s.scenes[0].elements.length - 1].src = "../outside.png";
+    expect(validateScore(s).ok).toBe(false);
+    s.scenes[0].elements[s.scenes[0].elements.length - 1].src = "assets\\outside.png";
     expect(validateScore(s).ok).toBe(false);
   });
   it("MO-MED-1: text over unscrimmed media is a P2; scrim clears it", () => {
@@ -229,23 +547,51 @@ describe("figures & interaction choreography (ADR-0008)", () => {
     expect(clean).toContain("var(--surface)");
     expect(clean).toContain("<button");
   });
-  it("namespaces internally-referenced SVG ids but leaves choreography-target ids alone", async () => {
-    const { namespaceFragmentIds } = await import("../src/compile/index.js");
-    const frag = `<svg><defs><clipPath id="clip"><circle/></clipPath><filter id="glow"></filter></defs>
-      <g clip-path="url(#clip)"><path filter="url(#glow)" id="send"/></g></svg>`;
-    const out = namespaceFragmentIds(frag, "scene1-fig");
-    // referenced ids get namespaced (both declaration and reference)
-    expect(out).toContain('id="scene1-fig-clip"');
-    expect(out).toContain("url(#scene1-fig-clip)");
-    expect(out).toContain("url(#scene1-fig-glow)");
-    // 'send' is a choreography target (never url()/href-referenced) → untouched
-    expect(out).toContain('id="send"');
-    expect(out).not.toContain("scene1-fig-send");
-    // idempotent-ish: two instances get distinct namespaces (no collision)
-    const a = namespaceFragmentIds(frag, "sA-f");
-    const b = namespaceFragmentIds(frag, "sB-f");
-    expect(a).toContain("url(#sA-f-clip)");
-    expect(b).toContain("url(#sB-f-clip)");
+  it("declares, contains, and hashes every nested figure asset", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } = await import("node:fs");
+    const os = await import("node:os");
+    const project = mkdtempSync(path.join(os.tmpdir(), "chitra-figure-assets-"));
+    const outside = mkdtempSync(path.join(os.tmpdir(), "chitra-figure-outside-"));
+    try {
+      mkdirSync(path.join(project, "assets"));
+      writeFileSync(path.join(project, "figure.html"), '<img src="assets/card.png" style="width:100%">');
+      writeFileSync(path.join(project, "assets/card.png"), "card-v1");
+      const score = validFixture();
+      score.scenes[0].elements.push({
+        type: "figure", id: "sourced-card", role: "hero", src: "figure.html",
+        assets: [{ src: "assets/card.png", assetUse: { sourceId: "licensed-card", kind: "derived", note: "Crop the licensed card artwork into the approved phone composition" } }],
+        position: { anchor: "center", x: 50, y: 50 }, width: 40, height: 40, radius: 0, shadow: false,
+      } as never);
+      expect(() => compile(score, project)).not.toThrow();
+      const before = sceneHash(score, 0, project);
+      writeFileSync(path.join(project, "assets/card.png"), "card-v2");
+      expect(sceneHash(score, 0, project)).not.toBe(before);
+
+      const undeclared = structuredClone(score);
+      const figure = undeclared.scenes[0].elements.find((element) => element.id === "sourced-card");
+      if (figure?.type === "figure") figure.assets = [];
+      expect(() => compile(undeclared, project)).toThrow(/undeclared asset/);
+
+      writeFileSync(path.join(project, "figure.html"), '<div id="same"></div><div id="s&#97;me"></div>');
+      expect(() => compile(score, project)).toThrow(/encoded inner id/);
+
+      writeFileSync(path.join(project, "figure.html"), '<img src="data:image/png;base64,AAAA">');
+      expect(() => compile(score, project)).toThrow(/inline or file URL assets are forbidden/);
+
+      writeFileSync(path.join(project, "figure.html"), '<img srcset="assets/card.png 1x">');
+      expect(() => compile(score, project)).toThrow(/srcset.*unsupported/);
+
+      writeFileSync(path.join(outside, "escape.png"), "outside");
+      symlinkSync(path.join(outside, "escape.png"), path.join(project, "assets/escape.png"));
+      writeFileSync(path.join(project, "figure.html"), '<img src="assets/escape.png">');
+      const escaped = structuredClone(score);
+      const escapedFigure = escaped.scenes[0].elements.find((element) => element.id === "sourced-card");
+      if (escapedFigure?.type === "figure") escapedFigure.assets = [{ src: "assets/escape.png", assetUse: escapedFigure.assets[0].assetUse }];
+      expect(() => compile(escaped, project)).toThrow(/escapes project through a symlink/);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
   it("IR-CUR-1 gates waypoint misuse and wrong-kind targets", () => {
     const s = validFixture();
@@ -308,10 +654,11 @@ describe("particle fields (ADR-0009)", () => {
     const a = compile(s).html, b = compile(s).html;
     expect(a).toBe(b);
     expect((a.match(/class="pdot"/g) || []).length).toBe(48);
+    expect(a).not.toContain("opacity:1.000;box-shadow");
   });
-  it("MO-PART-1 caps dot count and confines morphTo to particle-morph", () => {
-    const big = runStaticGates(withField({ cols: 24, rows: 24 })).filter((x) => x.ruleId === "MO-PART-1");
-    expect(big.some((x) => x.severity === "P1")).toBe(true);
+  it("MO-PART-2 reviews dense fields while MO-PART-1 confines morphTo", () => {
+    const big = applyGatePolicies(runStaticGates(withField({ cols: 24, rows: 24 })));
+    expect(big.find((x) => x.ruleId === "MO-PART-2")).toMatchObject({ severity: "P1", policy: "style-flag" });
     const s = withField();
     s.scenes[0].choreography.push({ id: "bad", target: "field", preset: "particle-shimmer", morphTo: "ring", at: { after: "scene-start", offsetMs: 0 } } as never);
     expect(runStaticGates(s).some((x) => x.ruleId === "MO-PART-1")).toBe(true);
@@ -320,6 +667,192 @@ describe("particle fields (ADR-0009)", () => {
     const s = validFixture();
     s.scenes[0].choreography.push({ id: "wrong", target: "thesis", preset: "particle-form", at: { after: "scene-start", offsetMs: 0 } } as never);
     expect(runStaticGates(s).some((x) => x.ruleId === "MO-PART-1")).toBe(true);
+  });
+  it("ADR-0020 compiles ordered custom points and deterministic custom morph deltas", () => {
+    const points = [{ x: 10, y: 20 }, { x: 80, y: 20 }, { x: 80, y: 70 }, { x: 10, y: 70 }];
+    const s = withField({ formation: "custom", points, count: 4 });
+    s.scenes[0].choreography.push({ id: "to-ring", target: "field", preset: "particle-morph", morphTo: "ring", duration: "emphasis", at: { after: "scene-start", offsetMs: 0 } } as never);
+    const v = validateScore(s);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    const a = compile(v.score).html, b = compile(v.score).html;
+    expect(a).toBe(b);
+    expect((a.match(/class="pdot"/g) || []).length).toBe(4);
+    expect(a).toContain("left:10.000%;top:20.000%");
+    expect(a).toContain("__morphDeltas");
+  });
+  it("ADR-0020 rejects missing/out-of-bounds custom points and gates count drift", () => {
+    const missing = structuredClone(flagship);
+    missing.scenes[0].elements.push({ type: "particles", id: "custom", formation: "custom" });
+    expect(validateScore(missing).ok).toBe(false);
+    missing.scenes[0].elements.at(-1).points = [{ x: -1, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 20 }, { x: 30, y: 30 }];
+    expect(validateScore(missing).ok).toBe(false);
+
+    const s = withField();
+    s.scenes[0].choreography.push({ id: "bad-custom", target: "field", preset: "particle-morph", morphTo: "custom", morphPoints: [{ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 50, y: 50 }, { x: 25, y: 25 }], at: { after: "scene-start", offsetMs: 0 } } as never);
+    expect(runStaticGates(s).some((x) => x.ruleId === "MO-PART-1" && /destination points/.test(x.message))).toBe(true);
+    expect(() => compile(s)).toThrow(/4 destination points for 48 source dots/);
+  });
+  it("ADR-0025 compiles bounded per-point size/opacity and field glow deterministically", () => {
+    const points = [
+      { x: 10, y: 20, size: 0.5, opacity: 0.25 },
+      { x: 80, y: 20, size: 1.2, opacity: 0.8 },
+      { x: 80, y: 70 },
+      { x: 10, y: 70 },
+    ];
+    const s = withField({ formation: "custom", points, count: 4, dotSize: 10, glow: 2 });
+    const v = validateScore(s);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    const a = compile(v.score).html, b = compile(v.score).html;
+    expect(a).toBe(b);
+    expect(a).toContain("opacity:0.250;box-shadow:0 0 10.0px");
+    v.score.meta.width = 100;
+    v.score.meta.height = 100;
+    expect(compile(v.score).html).toContain("width:1px;height:1px");
+
+    expect(validateScore(withField({ formation: "custom", points: [{ x: 10, y: 10, size: 0.1 }, ...points.slice(1)], count: 4 })).ok).toBe(false);
+    expect(validateScore(withField({ formation: "custom", points: [{ x: 10, y: 10, opacity: 1.1 }, ...points.slice(1)], count: 4 })).ok).toBe(false);
+    expect(validateScore(withField({ glow: 4.1 })).ok).toBe(false);
+
+    const morph = withField();
+    morph.scenes[0].choreography.push({ id: "appearance-at-destination", target: "field", preset: "particle-morph", morphTo: "custom", morphPoints: [{ x: 0, y: 0, size: 2 }, { x: 100, y: 100 }, { x: 50, y: 50 }, { x: 25, y: 25 }], at: { after: "scene-start", offsetMs: 0 } } as never);
+    expect(validateScore(morph).ok).toBe(false);
+  });
+});
+
+describe("local compositions and compositing (ADR-0021/0042)", () => {
+  it("renders a child once under an independently targetable parent", () => {
+    const s = validFixture();
+    s.scenes[0].elements.push(
+      { type: "shape", id: "grouped-dot", role: "support", shape: "circle", color: "accent", opacity: 1, position: { anchor: "center", x: 50, y: 50 }, width: 8, height: 8, radius: 50 } as never,
+      { type: "group", id: "dot-comp", role: "support", children: ["grouped-dot"] } as never,
+    );
+    s.scenes[0].choreography.push({ id: "comp-in", target: "dot-comp", preset: "scale-settle", at: { after: "scene-start", offsetMs: 0 } } as never);
+    const v = validateScore(s);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    const html = compile(v.score).html;
+    expect(html).toContain('id="cold-open--dot-comp"');
+    expect(html.indexOf('id="cold-open--grouped-dot"')).toBe(html.lastIndexOf('id="cold-open--grouped-dot"'));
+    expect(html.indexOf('id="cold-open--dot-comp"')).toBeLessThan(html.indexOf('id="cold-open--grouped-dot"'));
+    expect(runStaticGates(v.score).filter((finding) => finding.ruleId === "IR-GROUP-1")).toEqual([]);
+  });
+  it("renders nested local coordinates and blocks missing, multiply-owned, and cyclic children", () => {
+    const nested = validFixture();
+    nested.scenes[0].elements.push(
+      { type: "shape", id: "nested-dot", shape: "circle", color: "accent", position: { anchor: "center" }, width: 50, height: 50 } as never,
+      { type: "scene3d", id: "nested-3d", position: { anchor: "center" }, width: 50, height: 50 } as never,
+      { type: "group", id: "inner-comp", children: ["nested-dot", "nested-3d"], position: { anchor: "center" }, width: 50, height: 50 } as never,
+      { type: "group", id: "outer-comp", children: ["inner-comp"], position: { anchor: "center" }, width: 50, height: 50 } as never,
+    );
+    const parsed = validateScore(nested);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      const html = compile(parsed.score).html;
+      expect(html).toContain('id="cold-open--outer-comp"');
+      expect(html.indexOf('id="cold-open--outer-comp"')).toBeLessThan(html.indexOf('id="cold-open--inner-comp"'));
+      expect(html.indexOf('id="cold-open--inner-comp"')).toBeLessThan(html.indexOf('id="cold-open--nested-dot"'));
+      expect(html).toContain("width:240px;height:135px");
+      expect(html).toContain('data-3d="cold-open--nested-3d" width="240" height="135"');
+      expect(html).toContain("const renderWidth = canvas.width, renderHeight = canvas.height");
+    }
+
+    const s = validFixture();
+    s.scenes[0].elements.push(
+      { type: "group", id: "group-a", children: ["thesis", "missing"] } as never,
+      { type: "group", id: "group-b", children: ["thesis", "group-a"] } as never,
+    );
+    expect(runStaticGates(s).filter((finding) => finding.ruleId === "IR-GROUP-1").length).toBeGreaterThanOrEqual(2);
+    expect(() => compile(s)).toThrow(/missing child|belongs to both groups/);
+
+    const cyclic = validFixture();
+    cyclic.scenes[0].elements.push(
+      { type: "group", id: "cycle-a", children: ["cycle-b"] } as never,
+      { type: "group", id: "cycle-b", children: ["cycle-a"] } as never,
+    );
+    expect(runStaticGates(cyclic).some((finding) => finding.ruleId === "IR-GROUP-1" && /cycle/.test(finding.message))).toBe(true);
+    expect(() => compile(cyclic)).toThrow(/composition cycle/);
+
+    const duplicate = validFixture();
+    duplicate.scenes[0].elements.push(structuredClone(duplicate.scenes[0].elements[0]));
+    expect(validateScore(duplicate).ok).toBe(false);
+    expect(() => compile(duplicate)).toThrow(/duplicate element IDs/);
+    const duplicateAnimation = validFixture();
+    duplicateAnimation.scenes[0].choreography.push(structuredClone(duplicateAnimation.scenes[0].choreography[0]));
+    expect(validateScore(duplicateAnimation).ok).toBe(false);
+
+    const overDepth = validFixture();
+    for (let index = 8; index >= 0; index--)
+      overDepth.scenes[0].elements.push({
+        type: "group", id: `depth-${index}`,
+        children: [index === 8 ? "thesis" : `depth-${index + 1}`],
+      } as never);
+    const parsedDepth = validateScore(overDepth);
+    expect(parsedDepth.ok).toBe(true);
+    if (parsedDepth.ok) {
+      expect(runStaticGates(parsedDepth.score).some((finding) => finding.ruleId === "IR-GROUP-1" && /depth exceeds 8/.test(finding.message))).toBe(true);
+      expect(() => compile(parsedDepth.score)).toThrow(/composition depth exceeds 8/);
+    }
+  });
+
+  it("compiles typed blend, filters, clips, and gradient mattes without raw CSS", () => {
+    const score = validFixture();
+    score.scenes[0].elements[0].compositing = {
+      opacity: 0.8,
+      blendMode: "screen",
+      isolation: true,
+      filters: [
+        { kind: "blur", px: 12 },
+        { kind: "saturate", amount: 1.4 },
+      ],
+      clip: { kind: "polygon", points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 80, y: 100 }] },
+      matte: {
+        kind: "linear-gradient", angleDeg: 90,
+        stops: [{ offset: 0, opacity: 0 }, { offset: 1, opacity: 1 }],
+      },
+    };
+    const parsed = validateScore(score);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const html = compile(parsed.score).html;
+    expect(html).toContain("mix-blend-mode:screen");
+    expect(html).toContain("filter:blur(12.000px) saturate(1.4)");
+    expect(html).toContain("clip-path:polygon(0% 0%,100% 0%,80% 100%)");
+    expect(html).toContain("mask-image:linear-gradient(90deg");
+    expect(html).not.toContain("[object Object]");
+
+    const invalid = structuredClone(score);
+    invalid.scenes[0].elements[0].compositing.matte.stops[1].offset = 0;
+    expect(validateScore(invalid).ok).toBe(false);
+  });
+
+  it("binds matte asset bytes into render inputs and scene hashes", () => {
+    const project = mkdtempSync(path.join(os.tmpdir(), "chitra-matte-"));
+    try {
+      mkdirSync(path.join(project, "assets"));
+      const matte = path.join(project, "assets/matte.png");
+      writeFileSync(matte, "matte-v1");
+      const score = validFixture();
+      score.scenes[0].elements[0].compositing.matte = {
+        kind: "asset", src: "assets/matte.png", mode: "alpha", fit: "cover",
+        positionX: 50, positionY: 50,
+      };
+      expect(renderInputFiles(score, project).some((file) => file.endsWith("/assets/matte.png"))).toBe(true);
+      const before = sceneHash(score, 0, project);
+      writeFileSync(matte, "matte-v2");
+      expect(sceneHash(score, 0, project)).not.toBe(before);
+
+      const svg = path.join(project, "assets/matte.svg");
+      writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="white"/></svg>');
+      score.scenes[0].elements[0].compositing.matte.src = "assets/matte.svg";
+      const parsed = validateScore(score);
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok)
+        expect(compile(parsed.score, project).html).toContain("data:image/svg+xml;base64,");
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 });
 
@@ -366,11 +899,79 @@ describe("real 3D scene (ADR-0010)", () => {
   });
 });
 
+describe("frame-addressed transform tracks (ADR-0013)", () => {
+  const withTrack = () => {
+    const s = validFixture();
+    s.scenes[0].elements.push({ type: "shape", id: "tracked-card", role: "support", shape: "rect", color: "surface", opacity: 1, position: { anchor: "center", x: 50, y: 50 }, width: 20, height: 12, radius: 2 } as never);
+    s.scenes[0].choreography.push({
+      id: "exact-card-turn",
+      target: "tracked-card",
+      preset: "keyframe-track",
+      at: { after: "scene-start", offsetMs: 0 },
+      override: { reason: "reference-matched card turn needs frame-exact perspective" },
+      keyframes: [
+        { frame: 0, x: 0, y: 0, scale: 1, rotationYDeg: -18, opacity: 0, perspectivePx: 900, origin: "center" },
+        { frame: 15, x: 5, rotationYDeg: 4, opacity: 1, easing: "enter-settle" },
+        { frame: 30, x: 10, y: -5, scale: 1.08, rotationXDeg: 6, rotationYDeg: 0, rotationZDeg: 2 },
+      ],
+    } as never);
+    return s;
+  };
+
+  it("validates typed states and derives duration from output frames", () => {
+    const raw = withTrack();
+    const v = validateScore(raw);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    const track = resolveSceneTimeline(v.score.scenes[0], { sceneStartMs: 0, fps: v.score.meta.fps }).at(-1)!;
+    expect(track.durationMs).toBe(1000); // frame 30 at 30fps
+    expect(runStaticGates(v.score).filter((x) => x.ruleId === "MO-KEY-1")).toEqual([]);
+  });
+
+  it("rejects malformed ordering and gates unreasoned or misplaced tracks", () => {
+    const malformed = withTrack() as unknown as { scenes: Array<{ choreography: Array<{ keyframes: Array<{ frame: number }> }> }> };
+    malformed.scenes[0].choreography.at(-1)!.keyframes[0].frame = 2;
+    expect(validateScore(malformed).ok).toBe(false);
+
+    const conflictingScale = withTrack();
+    conflictingScale.scenes[0].choreography.at(-1)!.keyframes![0].scaleX = 1.1;
+    expect(validateScore(conflictingScale).ok).toBe(false);
+
+    const missingReason = withTrack();
+    missingReason.scenes[0].choreography.at(-1)!.override = undefined;
+    expect(runStaticGates(missingReason).some((x) => x.ruleId === "MO-KEY-1" && x.severity === "P1")).toBe(true);
+
+    const misplaced = withTrack();
+    misplaced.scenes[0].choreography.at(-1)!.preset = "fade-in";
+    expect(runStaticGates(misplaced).some((x) => x.ruleId === "MO-KEY-1" && /require keyframe-track/.test(x.message))).toBe(true);
+
+    const overlong = withTrack();
+    overlong.scenes[0].choreography.at(-1)!.keyframes!.at(-1)!.frame = 1200;
+    expect(runStaticGates(overlong).some((x) => x.ruleId === "MO-KEY-1" && /beyond scene/.test(x.message))).toBe(true);
+
+    const stacked = withTrack();
+    stacked.scenes[0].choreography.push({ id: "also-card", target: "tracked*", preset: "pulse", at: { after: "scene-start", offsetMs: 500 } } as never);
+    expect(runStaticGates(stacked).some((x) => x.ruleId === "MO-KEY-1" && /exclusively own/.test(x.message))).toBe(true);
+  });
+
+  it("serializes stage units and typed 3D transforms into the seek runtime deterministically", () => {
+    const s = withTrack();
+    const a = compile(s).html;
+    const b = compile(s).html;
+    expect(a).toBe(b);
+    expect(a).toContain("__keyframeTrack");
+    expect(a).toContain('"x":192'); // 10 stage units at 1920px
+    expect(a).toContain('"y":-54'); // -5 stage units at 1080px
+    expect(a).toContain('"rotationY":-18');
+    expect(a).toContain('"transformPerspective":900');
+    expect(a).toContain('"transformOrigin":"50% 50%"');
+  });
+});
+
 describe("creative conformance (ADR-0012)", () => {
   const dir = {
     irVersion: "0.1.0", tier: "direction", title: "T", register: "brand-film",
     logline: "a line long enough", narrativeArc: "setup then tension then peak then release",
-    conceit: "the film critiques itself on screen as it plays",
     tone: ["assured"], audience: "builders",
     scenes: [
       { id: "open", narrativeRole: "cold open state tension", shotIntent: "feel the gap", pacingWeight: 1 },
@@ -402,58 +1003,9 @@ describe("creative conformance (ADR-0012)", () => {
     const v = validateScore(s);
     expect(runConformance(dir as never, (v as { score: unknown }).score as never).some((x: {ruleId:string}) => x.ruleId === "CC-CONF-1")).toBe(true);
   });
-  it("CC-CONF-6 flags a direction with no declared conceit (ADR-0013)", () => {
-    const bare = { ...dir, conceit: undefined };
-    const v = validateScore(baseScore());
-    expect(runConformance(bare as never, (v as { score: unknown }).score as never).some((x: {ruleId:string}) => x.ruleId === "CC-CONF-6")).toBe(true);
-  });
   it("CC-CONF-4 catches an unexecuted hero moment", () => {
     const s = baseScore(); (s.scenes[1].elements[0] as { role: string }).role = "support";
     const v = validateScore(s);
     expect(runConformance(dir as never, (v as { score: unknown }).score as never).some((x: {ruleId:string}) => x.ruleId === "CC-CONF-4")).toBe(true);
-  });
-});
-
-describe("branded 3D face (target-film T2)", () => {
-  it("rejects remote faceSrc; embeds faceSrc in the 3D spec; hashes face bytes", () => {
-    const s = validFixture();
-    s.scenes[0].elements.push({ type: "scene3d", id: "c3", primitive: "card", faceSrc: "https://x.com/f.png", position: { anchor: "center" }, width: 70, height: 48 } as never);
-    expect(validateScore(s).ok).toBe(false);
-    (s.scenes[0].elements[s.scenes[0].elements.length - 1] as { faceSrc: string }).faceSrc = "assets/face.png";
-    const v = validateScore(s);
-    expect(v.ok).toBe(true);
-    // compile inlines face bytes as a data: URI (WebGL rejects file:// siblings);
-    // missing files fail loudly at compile AND at hash time
-    expect(() => compile((v as { score: ScoreT }).score, "/nonexistent-dir")).toThrow(/faceSrc not found/);
-    const os = require("node:os");
-    const fs = require("node:fs");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chitra-face-"));
-    fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
-    // 1x1 PNG
-    fs.writeFileSync(path.join(dir, "assets/face.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
-    const html = compile((v as { score: ScoreT }).score, dir).html;
-    expect(html).toContain('"faceData":"data:image/png;base64');
-    expect(() => sceneHash((v as { score: ScoreT }).score, 0, "/nonexistent-dir")).toThrow(/asset not found/);
-  });
-});
-
-describe("taste gates promoted from prose (task 5)", () => {
-  it("MO-DUR-1: a hero that snaps in faster than standard is flagged", () => {
-    const s = validFixture();
-    const heroAnim = s.scenes[0].choreography.find((a) => {
-      const el = s.scenes[0].elements.find((e) => e.id === a.target);
-      return (el as { role?: string })?.role === "hero";
-    });
-    if (heroAnim) { heroAnim.duration = undefined as never; heroAnim.override = { reason: "snap test fixture", durationMs: 100 }; }
-    expect(runStaticGates(s).some((x) => x.ruleId === "MO-DUR-1")).toBe(true);
-  });
-  it("CC-RHY-4: a starved final scene reads as a rushed close", () => {
-    const s = validFixture();
-    // shrink the last scene to <12% of runtime
-    const last = s.scenes[s.scenes.length - 1];
-    last.durationMs = 500;
-    const hits = runStaticGates(s).filter((x) => x.ruleId === "CC-RHY-4");
-    expect(hits.length).toBe(1);
-    expect(hits[0].severity).toBe("P3");
   });
 });
