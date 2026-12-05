@@ -218,7 +218,11 @@ async function dispatchMcpTool(name: string, args: Record<string, unknown>): Pro
 
 export function startMcpStdioServer(): void {
   let buffer = Buffer.alloc(0);
+  process.stdout.on("error", (err) => {
+    if ((err as NodeJS.ErrnoException).code === "EPIPE") process.exit(0);
+  });
   const send = (payload: Record<string, unknown>, framed: boolean) => {
+    if (process.stdout.destroyed || !process.stdout.writable) return;
     const json = JSON.stringify(payload);
     if (framed) {
       const len = Buffer.byteLength(json, "utf8");

@@ -61,6 +61,7 @@ export {
   parseCssColorToHex,
   hexLuminance,
   classifyPolarity,
+  resolvePageBackground,
   primaryFontFamily,
   synthesizeInspirationSummary,
   type InspirationBoard,

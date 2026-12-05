@@ -125,6 +125,20 @@ export function classifyPolarity(bgHex: string): "dark" | "light" {
   return hexLuminance(bgHex) < 0.35 ? "dark" : "light";
 }
 
+export function resolvePageBackground(
+  bodyBg: string | null | undefined,
+  htmlBg: string | null | undefined,
+  bgHexes: string[],
+  bodyTextColor: string | null | undefined
+): string {
+  const explicit = parseCssColorToHex(bodyBg) ?? parseCssColorToHex(htmlBg);
+  if (explicit) return explicit;
+  if (bgHexes.length > 0) return bgHexes[0];
+  const textHex = parseCssColorToHex(bodyTextColor);
+  if (textHex) return hexLuminance(textHex) < 0.35 ? "#ffffff" : "#0b0b0f";
+  return "#0b0b0f";
+}
+
 export function primaryFontFamily(cssFontFamily: string | null | undefined): string | null {
   if (!cssFontFamily) return null;
   const first = cssFontFamily
@@ -320,16 +334,17 @@ export async function inspectInspiration(urls: string[], opts: InspireOptions): 
         const bytes = readFileSync(shotPath);
         const sha256 = createHash("sha256").update(bytes).digest("hex");
 
-        const bg = parseCssColorToHex(domData.bodyBg) ?? parseCssColorToHex(domData.htmlBg) ?? "#0b0b0f";
+        const bgHexes = domData.bgColors.map(parseCssColorToHex).filter((c): c is string => !!c);
+        const bg = resolvePageBackground(domData.bodyBg, domData.htmlBg, bgHexes, domData.bodyColor);
         const polarity = classifyPolarity(bg);
-        const bgHexes = domData.bgColors.map(parseCssColorToHex).filter((c): c is string => !!c && c !== bg);
+        const secondaryBgs = bgHexes.filter((c) => c !== bg);
         const textHexes = domData.textColors.map(parseCssColorToHex).filter((c): c is string => !!c);
         const accentHexes = domData.accentColors.map(parseCssColorToHex).filter((c): c is string => !!c && c !== bg);
 
-        const surface = bgHexes[0] ?? (polarity === "dark" ? "#16161d" : "#f4f4f6");
+        const surface = secondaryBgs[0] ?? (polarity === "dark" ? "#16161d" : "#f4f4f6");
         const text = parseCssColorToHex(domData.bodyColor) ?? textHexes[0] ?? (polarity === "dark" ? "#f5f5f7" : "#111114");
         const accent = accentHexes.find((c) => c !== text && c !== surface) ?? accentHexes[0] ?? "#4f46e5";
-        const swatches = [...new Set([bg, surface, text, accent, ...bgHexes, ...accentHexes, ...textHexes])].slice(0, 8);
+        const swatches = [...new Set([bg, surface, text, accent, ...secondaryBgs, ...accentHexes, ...textHexes])].slice(0, 8);
 
         const scaleRatio =
           domData.h1SizePx && domData.bodySizePx && domData.bodySizePx > 0

@@ -15,6 +15,7 @@ import {
   parseSetAssign,
   reflowScore,
   renderCompactSchema,
+  resolvePageBackground,
   validateScore,
 } from "../src/index.js";
 
@@ -187,5 +188,11 @@ describe("Chitra v1.1 Swiss-knife CLI & MCP primitives", () => {
     });
     const content = (callRes?.result as { content: Array<{ text: string }> }).content[0].text;
     expect(content).toContain("drawBody");
+  });
+
+  it("infers light background when body/html are transparent and text is dark", () => {
+    expect(resolvePageBackground("rgba(0, 0, 0, 0)", "transparent", [], "rgb(0, 0, 0)")).toBe("#ffffff");
+    expect(resolvePageBackground("rgba(0, 0, 0, 0)", "transparent", ["#f8fafc"], "rgb(0, 0, 0)")).toBe("#f8fafc");
+    expect(resolvePageBackground("rgb(8, 9, 10)", "transparent", ["#ffffff"], "rgb(255, 255, 255)")).toBe("#08090a");
   });
 });

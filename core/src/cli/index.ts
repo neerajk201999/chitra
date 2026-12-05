@@ -1268,7 +1268,7 @@ program
 
 program
   .command("font <family>")
-  .option("--weights <weights>", "comma-separated 100-step weights (e.g. 400,700,900)", "400,500,700")
+  .option("--weights <weights>", "comma-separated 100-step weights (e.g. 400,500,600,700)", "400,500,600,700")
   .option("--project <dir>", "project root where assets/fonts/ lives", ".")
   .option("--json", "print machine-readable fontAssets JSON")
   .description("Download open-source WOFF2 font weights locally with SHA-256 provenance for offline deterministic rendering")

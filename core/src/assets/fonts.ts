@@ -55,7 +55,7 @@ export async function fetchFontFamily(
   }
   const projectDir = path.resolve(opts.projectDir ?? ".");
   const outSubdir = opts.outSubdir ?? "assets/fonts";
-  const weights = opts.weights?.length ? opts.weights : [400, 500, 700];
+  const weights = opts.weights?.length ? opts.weights : [400, 500, 600, 700];
   const entries = fontsourceUrls(trimmed, weights);
   const targetDir = path.join(projectDir, outSubdir);
   mkdirSync(targetDir, { recursive: true });
