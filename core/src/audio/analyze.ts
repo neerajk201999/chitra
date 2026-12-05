@@ -6,6 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { resolveFfmpegBinary } from "../browser/ffmpeg.js";
 
 export interface BeatAnalysis {
   bpm: number;
@@ -21,7 +22,7 @@ export function analyzeAudio(file: string): BeatAnalysis {
   const abs = path.resolve(file);
   if (!existsSync(abs)) throw new Error(`No such audio/video: ${abs}`);
   const r = spawnSync(
-    "ffmpeg",
+    resolveFfmpegBinary("ffmpeg"),
     ["-v", "error", "-i", abs, "-ac", "1", "-ar", String(SR), "-f", "f32le", "-"],
     { encoding: "buffer", maxBuffer: 1 << 30 }
   );

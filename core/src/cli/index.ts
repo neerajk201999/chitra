@@ -1033,7 +1033,7 @@ program
     mkdirSync(path.resolve(o.out), { recursive: true });
     for (const [name, args] of Object.entries(SFX_RECIPES)) {
       const target = path.join(o.out, name);
-      const r = spawnSync("ffmpeg", ["-y", "-v", "error", ...args, "-ar", "48000", target], { encoding: "utf8" });
+      const r = spawnSync(resolveFfmpegBinary("ffmpeg"), ["-y", "-v", "error", ...args, "-ar", "48000", target], { encoding: "utf8" });
       if (r.status !== 0) fail(`ffmpeg failed for ${name}: ${(r.stderr ?? "").slice(-300)}`);
       console.log(`✔ ${target}`);
     }
@@ -1133,9 +1133,9 @@ program
     else if (ext === ".mp3") args.push("-vn", "-c:a", "libmp3lame", "-b:a", "192k");
     else args.push("-vn", "-c:a", "aac", "-b:a", "192k");
     args.push(path.resolve(o.out));
-    const r = spawnSync("ffmpeg", args, { encoding: "utf8" });
+    const r = spawnSync(resolveFfmpegBinary("ffmpeg"), args, { encoding: "utf8" });
     if (r.status !== 0) fail(`audio extraction failed (does the video have an audio track?): ${(r.stderr ?? "").slice(-300)}`);
-    const dur = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.resolve(o.out)], { encoding: "utf8" }).stdout?.trim();
+    const dur = spawnSync(resolveFfmpegBinary("ffprobe"), ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.resolve(o.out)], { encoding: "utf8" }).stdout?.trim();
     if (o.json) console.log(JSON.stringify({ out: o.out, source: video, durationS: dur ? +parseFloat(dur).toFixed(2) : null }, null, 2));
     else console.log(`✔ ${o.out} — extracted from ${path.basename(video)}${dur ? ` (${(+dur).toFixed(1)}s)` : ""}\n  ⚠ ensure you have the rights to reuse this audio.`);
   });
@@ -1179,7 +1179,7 @@ program
       // aevalsrc treats bare commas as channel separators — escape function commas
       const exprEsc = `${pad}+${pluck}+${kick}`.split(",").join("\\,");
       mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true });
-      const r = spawnSync("ffmpeg", ["-y", "-v", "error",
+      const r = spawnSync(resolveFfmpegBinary("ffmpeg"), ["-y", "-v", "error",
         "-f", "lavfi", "-i", `aevalsrc=${exprEsc}:s=48000:d=${d.toFixed(3)}`,
         "-f", "lavfi", "-i", `anoisesrc=color=white:amplitude=0.028:seed=11:duration=${d.toFixed(3)}`,
         "-filter_complex",
@@ -1204,7 +1204,7 @@ program
       `+0.07*sin(2*PI*${(f * 1.2).toFixed(3)}*t)*(0.5-0.5*sin(2*PI*t/${morphS.toFixed(3)}))` +
       `+0.15*sin(2*PI*${(f / 2).toFixed(2)}*t)*exp(-4.5*mod(t\\,${beatS.toFixed(4)}))`;
     mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true });
-    const r = spawnSync("ffmpeg", ["-y", "-v", "error",
+    const r = spawnSync(resolveFfmpegBinary("ffmpeg"), ["-y", "-v", "error",
       "-f", "lavfi", "-i", `aevalsrc=${expr}:s=48000:d=${d.toFixed(3)}`,
       "-f", "lavfi", "-i", `anoisesrc=color=pink:amplitude=0.05:seed=7:duration=${d.toFixed(3)}`,
       "-filter_complex",

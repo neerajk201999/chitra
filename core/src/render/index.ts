@@ -620,19 +620,22 @@ export async function renderScore(
     let audio: AudioMeasurement = { status: "missing" };
     if (!isSilentFormat && !opts.alpha && (music || narration || sfx.length)) {
       const silent = outFile.replace(/(\.[a-z0-9]+)?$/i, ".video-only.mp4");
-      await pipeEncode(framePaths, fps, silent, enc.preset, enc.crf, { alpha: opts.alpha });
-      await muxAudio(silent, outFile, {
-        durationS: compiled.durationMs / 1000,
-        music: music ? { file: resolveProjectAsset(projectDir, music.src), gainDb: music.gainDb, fadeOutMs: music.fadeOutMs } : null,
-        narration: narration ? {
-          file: resolveProjectAsset(projectDir, narration.src),
-          startMs: narration.startMs,
-          gainDb: narration.gainDb,
-          ducking: narration.ducking,
-        } : null,
-        sfx,
-      });
-      rmSync(silent, { force: true });
+      try {
+        await pipeEncode(framePaths, fps, silent, enc.preset, enc.crf, { alpha: opts.alpha });
+        await muxAudio(silent, outFile, {
+          durationS: compiled.durationMs / 1000,
+          music: music ? { file: resolveProjectAsset(projectDir, music.src), gainDb: music.gainDb, fadeOutMs: music.fadeOutMs } : null,
+          narration: narration ? {
+            file: resolveProjectAsset(projectDir, narration.src),
+            startMs: narration.startMs,
+            gainDb: narration.gainDb,
+            ducking: narration.ducking,
+          } : null,
+          sfx,
+        });
+      } finally {
+        rmSync(silent, { force: true });
+      }
       audio = measureAudio(outFile);
       const audioIssues = audioInvariantIssues(audio, !!music, sfx.length > 0, !!narration);
       if (audioIssues.length) throw new Error(`final mux violates MO-AUD-1: ${audioIssues.join("; ")}`);
@@ -792,15 +795,15 @@ async function muxAudio(
           measured.loudnessRangeLu == null || measured.thresholdLufs == null || measured.targetOffsetLu == null)
         throw new Error("program premix is silent or cannot be measured for two-pass normalization");
       finalFilter = `loudnorm=I=-14:TP=-1.8:LRA=11:measured_I=${measured.integratedLufs}:measured_TP=${measured.truePeakDbtp}:` +
-        `measured_LRA=${measured.loudnessRangeLu}:measured_thresh=${measured.thresholdLufs}:offset=${measured.targetOffsetLu}:linear=true,aresample=48000`;
+        `measured_LRA=${measured.loudnessRangeLu}:measured_thresh=${measured.thresholdLufs}:offset=${measured.targetOffsetLu}:linear=true,aresample=48000,aformat=channel_layouts=stereo`;
     } else {
       // Sparse SFX must not be amplified toward a music-program loudness target.
-      finalFilter = "alimiter=limit=0.75,aresample=48000";
+      finalFilter = "alimiter=limit=0.75,aresample=48000,aformat=channel_layouts=stereo";
     }
     await runFfmpeg([
       "-y", "-i", videoFile, "-i", premix,
       "-map", "0:v", "-c:v", "copy",
-      "-map", "1:a", "-af", finalFilter, "-c:a", "aac", "-b:a", "192k",
+      "-map", "1:a", "-af", finalFilter, "-ac", "2", "-c:a", "aac", "-b:a", "192k",
       "-movflags", "+faststart", outFile,
     ]);
   } finally {

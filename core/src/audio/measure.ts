@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { resolveFfmpegBinary } from "../browser/ffmpeg.js";
 
 export type AudioMeasurement =
   | { status: "missing" }
@@ -18,12 +19,12 @@ const finite = (value: unknown): number | null => {
 
 /** Measure the encoded stream that users will actually receive. */
 export function measureAudio(file: string, targetTruePeak = -1.8): AudioMeasurement {
-  const probe = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", file], { encoding: "utf8" });
+  const probe = spawnSync(resolveFfmpegBinary("ffprobe"), ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0", file], { encoding: "utf8" });
   if (probe.error) throw probe.error;
   if (probe.status !== 0) throw new Error(`ffprobe audio inspection failed: ${(probe.stderr ?? "").slice(-500)}`);
   if (!probe.stdout.trim()) return { status: "missing" };
 
-  const measured = spawnSync("ffmpeg", [
+  const measured = spawnSync(resolveFfmpegBinary("ffmpeg"), [
     "-hide_banner", "-nostats", "-i", file,
     "-af", `loudnorm=I=-14:TP=${targetTruePeak}:LRA=11:print_format=json`,
     "-f", "null", "-",
